@@ -29,6 +29,16 @@
                 }
               }
             }
+          },
+          "400" : {
+            "description" : "Invalid simulation parameters. An out-of-range start time returns a problem with the supported UTC range. Other validation errors may have an empty body.",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -318,6 +328,33 @@
           "expectedChunkIndex" : {
             "type" : "integer",
             "format" : "int32"
+          }
+        }
+      },
+      "ProblemDetail" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string",
+            "format" : "uri"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detail" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string",
+            "format" : "uri"
+          },
+          "properties" : {
+            "type" : "object",
+            "additionalProperties" : { }
           }
         }
       }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useFrame, useLoader } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { Suspense, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import * as THREE from "three";
@@ -9,7 +9,7 @@ import { readBodyPositionInto } from "@/app/store/chunkBuffer";
 import type { RootState } from "@/app/store/Store";
 
 import { WebGLCanvas } from "../scene/WebGLCanvas";
-import { bodyTextureLoader } from "../scene/OptionalTextureLoader";
+import { bodyTextureLoader, useOptionalTexture } from "../scene/OptionalTextureLoader";
 import { BodySphere } from "./BodySphere";
 
 // Small live render of the selected body for the info-panel header. A textured
@@ -70,8 +70,9 @@ function PortraitSphere({ body }: { body: BodyKey }) {
   const store = useStore<RootState>();
   const isSun = body === "SUN";
 
-  const texture = useLoader(bodyTextureLoader, BODY_TEXTURE[body].src);
+  const texture = useOptionalTexture(bodyTextureLoader, BODY_TEXTURE[body].src);
   const surfaceColor = texture ? "white" : BODY_COLOR[body];
+  const materialKey = texture ? "textured" : "solid";
 
   // Scratch vectors — never reallocated (hot path).
   const bodyScratch = useRef(new THREE.Vector3());
@@ -149,9 +150,9 @@ function PortraitSphere({ body }: { body: BodyKey }) {
       <mesh ref={meshRef}>
         <sphereGeometry args={[SPHERE_RADIUS, 48, 48]} />
         {isSun ? (
-          <meshBasicMaterial map={texture} color={surfaceColor} />
+          <meshBasicMaterial key={materialKey} map={texture} color={surfaceColor} />
         ) : (
-          <meshStandardMaterial map={texture} color={surfaceColor} />
+          <meshStandardMaterial key={materialKey} map={texture} color={surfaceColor} />
         )}
       </mesh>
     </>

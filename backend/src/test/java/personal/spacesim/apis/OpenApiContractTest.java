@@ -1,9 +1,17 @@
 package personal.spacesim.apis;
 
 import org.junit.jupiter.api.Test;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.utils.SpringDocAnnotationsUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.SerializationFeature;
@@ -37,6 +45,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @AutoConfigureMockMvc
 class OpenApiContractTest {
+
+    @TestConfiguration
+    static class ErrorResponses {
+        @Bean
+        OpenApiCustomizer initializeValidationResponse() {
+            return api -> {
+                var problem = SpringDocAnnotationsUtils.extractSchema(
+                        api.getComponents(), ProblemDetail.class, null, null, api.getSpecVersion());
+                var response = new ApiResponse()
+                        .description("Invalid simulation parameters. An out-of-range start time returns a problem "
+                                + "with the supported UTC range. Other validation errors may have an empty body.")
+                        .content(new Content().addMediaType(MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                                new io.swagger.v3.oas.models.media.MediaType().schema(problem)));
+                api.getPaths().get("/api/simulation/initialize").getPost().getResponses()
+                        .addApiResponse("400", response);
+            };
+        }
+    }
 
     // Resolved relative to the backend module dir (Maven sets user.dir to the
     // module root when running tests).

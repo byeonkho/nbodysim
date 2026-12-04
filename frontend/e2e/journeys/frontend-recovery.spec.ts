@@ -54,12 +54,16 @@ journey(
     const errors: Error[] = [];
     j.page.on("pageerror", (error) => errors.push(error));
     const attempts = new Map<string, number>();
+    let sunAvailable = false;
+    let skyAvailable = false;
     await j.page.route(
       /(skybox-full|moon_texture|sun_texture).*\.jpg/,
       (route) => {
         const url = route.request().url();
         attempts.set(url, (attempts.get(url) ?? 0) + 1);
-        if (url.includes("moon_texture") && attempts.get(url) === 2)
+        if ((url.includes("moon_texture") && attempts.get(url) === 2) ||
+            (url.includes("sun_texture") && sunAvailable) ||
+            (url.includes("skybox-full") && skyAvailable))
           return route.continue();
         return route.fulfill({
           contentType: "image/jpeg",
@@ -78,6 +82,38 @@ journey(
     await expect(() => j.expectCanvasPainted()).toPass({ timeout: 10_000 });
     await expect(j.page.getByText("Something went wrong")).toHaveCount(0);
     await j.screenshot("texture-fallbacks");
+
+    const count = (name: string) =>
+      [...attempts].find(([url]) => url.includes(name))?.[1] ?? 0;
+    sunAvailable = true;
+    const sunLoaded = j.page.waitForResponse((r) => r.url().includes("sun_texture") && r.ok());
+    await j.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await sunLoaded;
+    // The default view centers the Sun. Its textured surface varies in color
+    // even in this tiny patch, while either fallback material is uniform.
+    await expect.poll(() => j.page.evaluate(() => {
+      const gl = document.querySelector("canvas")?.getContext("webgl2");
+      if (!gl) return 0;
+      const pixels = new Uint8Array(8 * 8 * 4);
+      gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - 4,
+        Math.floor(gl.drawingBufferHeight / 2) - 4, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const colors = new Set<number>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] > pixels[i + 2]) colors.add(pixels[i + 1]);
+      }
+      return colors.size;
+    })).toBeGreaterThan(1);
+    await expect.poll(() => count("skybox-full")).toBe(3);
+    const builder = await openBuilder(j.page);
+    skyAvailable = true;
+    const skyLoaded = j.page.waitForResponse((r) => r.url().includes("skybox-full") && r.ok());
+    await builder.getByRole("button", { name: "Run simulation", exact: true }).click();
+    await skyLoaded;
+    await expect(builder).toBeHidden();
+    await expect(() => j.expectCanvasPainted()).toPass({ timeout: 10_000 });
+    expect(count("sun_texture")).toBe(3);
+    expect(count("moon_texture")).toBe(2);
+    await j.screenshot("textures-restored");
     expect(errors).toHaveLength(0);
   },
 );
@@ -95,12 +131,20 @@ journey(
             String(url).includes("turbopack-worker") ||
             String(url).includes("zstdWorker")
           ) {
-            sessionStorage.setItem("failed-test-worker", "1");
-            const blob = new Blob(
-              ['throw new Error("Missing worker bootstrap config")'],
-              { type: "text/javascript" },
-            );
-            super(URL.createObjectURL(blob), options);
+            const attempts = Number(sessionStorage.getItem("decoder-attempts")) + 1;
+            sessionStorage.setItem("decoder-attempts", String(attempts));
+            if (attempts === 1) {
+              const blob = new Blob(['throw new Error("Missing worker bootstrap config")'],
+                { type: "text/javascript" });
+              const script = URL.createObjectURL(blob);
+              super(script, options);
+              this.addEventListener("error", () => URL.revokeObjectURL(script), { once: true });
+              return;
+            }
+            super(url, options);
+            this.addEventListener("message", ({ data }) => {
+              if (data.payload?.timestepCount > 0) sessionStorage.setItem("worker-decoded", "1");
+            });
           } else {
             super(url, options);
           }
@@ -110,13 +154,14 @@ journey(
     await j.goto("/");
     await expect
       .poll(() =>
-        j.page.evaluate(() => sessionStorage.getItem("failed-test-worker")),
+        j.page.evaluate(() => sessionStorage.getItem("decoder-attempts")),
       )
       .toBe("1");
     await expect
       .poll(() => j.sceneStats().then((scene) => scene.painted))
       .toBe(true);
     await expect(() => j.expectCanvasPainted()).toPass({ timeout: 10_000 });
+    expect(await j.page.evaluate(() => sessionStorage.getItem("decoder-attempts"))).toBe("1");
     j.expectNoRequest("POST", /\/initialize$/);
     await dismissTour(j.page);
     const builder = await openBuilder(j.page);
@@ -127,6 +172,8 @@ journey(
       .getByRole("button", { name: "Run simulation", exact: true })
       .click();
     await j.waitForRequest("POST", /\/chunk$/, 200);
+    await expect.poll(() => j.page.evaluate(() => sessionStorage.getItem("worker-decoded"))).toBe("1");
+    expect(await j.page.evaluate(() => sessionStorage.getItem("decoder-attempts"))).toBe("2");
     await expect
       .poll(() => j.sceneStats().then((scene) => scene.painted))
       .toBe(true);

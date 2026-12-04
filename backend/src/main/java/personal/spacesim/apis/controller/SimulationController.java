@@ -25,6 +25,8 @@ import personal.spacesim.services.SimulationSessionService;
 import personal.spacesim.simulation.body.BodyCatalog;
 import personal.spacesim.simulation.frame.CustomFrameFactory;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +49,16 @@ public class SimulationController {
     // Inclusive epochs in the header of the bundled DE440 excerpt, expressed in TDB.
     private static final AbsoluteDate EPHEMERIS_START = new AbsoluteDate("1989-12-28", TimeScalesFactory.getTDB());
     private static final AbsoluteDate EPHEMERIS_END = new AbsoluteDate("2150-01-22", TimeScalesFactory.getTDB());
+
+    // The picker accepts milliseconds. Round each displayed boundary inward
+    // while keeping the full precision of the range check for API callers.
+    private static Instant selectableMillisecond(AbsoluteDate boundary) {
+        Instant millis = boundary.toInstant().truncatedTo(ChronoUnit.MILLIS);
+        AbsoluteDate date = new AbsoluteDate(millis, TimeScalesFactory.getUTC());
+        if (date.isBefore(EPHEMERIS_START)) return millis.plusMillis(1);
+        if (date.isAfter(EPHEMERIS_END)) return millis.minusMillis(1);
+        return millis;
+    }
 
     private final SimulationSessionService simulationSessionService;
     private final GroundTruthProvider groundTruthProvider;
@@ -118,10 +130,9 @@ public class SimulationController {
         }
 
         if (date.isBefore(EPHEMERIS_START) || date.isAfter(EPHEMERIS_END)) {
-            var utc = TimeScalesFactory.getUTC();
             String detail = "Start time must be between "
-                    + EPHEMERIS_START.toStringWithoutUtcOffset(utc, 9) + " and "
-                    + EPHEMERIS_END.toStringWithoutUtcOffset(utc, 9) + " UTC.";
+                    + selectableMillisecond(EPHEMERIS_START) + " and "
+                    + selectableMillisecond(EPHEMERIS_END) + ".";
             return ResponseEntity.of(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail)).build();
         }
 

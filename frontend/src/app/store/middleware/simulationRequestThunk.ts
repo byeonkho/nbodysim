@@ -21,6 +21,7 @@ import { computeBackoffMs, MAX_CHUNK_RETRY_ATTEMPTS } from "./chunkBackoff";
 // Wait for the worker to boot before transferring ownership of a chunk. If
 // startup fails, the original buffer is still available for local decoding.
 let workerStartup: Promise<Worker | null> | undefined;
+let failedWorkerEpoch: number | undefined;
 let decodeIdCounter = 0;
 const pendingDecodes = new Map<
   number,
@@ -34,6 +35,7 @@ function startDecoderWorker(): Promise<Worker | null> {
       worker = new Worker(new URL("./zstdWorker.ts", import.meta.url), { type: "module" });
     } catch (error) {
       console.warn("Decoder worker could not start", error);
+      failedWorkerEpoch = currentLaunchEpoch();
       resolve(null);
       return;
     }
@@ -41,7 +43,9 @@ function startDecoderWorker(): Promise<Worker | null> {
     function unavailable(reason: string) {
       console.warn("Decoder worker unavailable", reason);
       clearTimeout(timeout);
+      worker.onerror = worker.onmessageerror = worker.onmessage = null;
       worker.terminate();
+      failedWorkerEpoch = currentLaunchEpoch();
       workerStartup = Promise.resolve(null);
       resolve(null);
       // Already transferred buffers must be recovered by the chunk retry.
@@ -75,6 +79,12 @@ function startDecoderWorker(): Promise<Worker | null> {
 }
 
 export async function decodeSimulationChunk(buffer: ArrayBuffer): Promise<ChunkPayload> {
+  // A broken worker falls back for this run. A later launch gets one fresh
+  // attempt, while a healthy worker stays shared across launches.
+  if (failedWorkerEpoch !== undefined && !isCurrentLaunch(failedWorkerEpoch)) {
+    workerStartup = undefined;
+    failedWorkerEpoch = undefined;
+  }
   workerStartup ??= startDecoderWorker();
   const worker = await workerStartup;
   if (!worker) {

@@ -109,6 +109,19 @@ export interface components {
             /** Format: int32 */
             expectedChunkIndex?: number;
         };
+        ProblemDetail: {
+            /** Format: uri */
+            type?: string;
+            title?: string;
+            /** Format: int32 */
+            status?: number;
+            detail?: string;
+            /** Format: uri */
+            instance?: string;
+            properties?: {
+                [key: string]: unknown;
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -138,6 +151,15 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SimulationResponseDTO"];
+                };
+            };
+            /** @description Invalid simulation parameters. An out-of-range start time returns a problem with the supported UTC range. Other validation errors may have an empty body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };

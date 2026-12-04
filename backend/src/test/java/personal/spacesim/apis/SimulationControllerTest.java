@@ -1,5 +1,6 @@
 package personal.spacesim.apis;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,7 @@ import java.net.URL;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -39,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(SpringExtension.class)
 @SpringBootTest
@@ -182,14 +185,28 @@ class SimulationControllerTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"1989-12-27T23:59:03.817Z", "2150-01-21T23:58:50.815Z"})
-    void initializeAcceptsFirstAndLastCoveredMilliseconds(String date) throws Exception {
-        mockMvc.perform(post("/api/simulation/initialize")
+    @Test
+    void initializeAcceptsBothMillisecondsAdvertisedInTheRangeError() throws Exception {
+        var response = mockMvc.perform(post("/api/simulation/initialize")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(initializeBody(date, "")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.simulationMetaData.sessionID").isString());
+                        .content(initializeBody("2222-02-22", "")))
+                .andExpect(status().isBadRequest())
+                .andReturn().getResponse();
+        String detail = JsonPath.read(response.getContentAsString(), "$.detail");
+        var bounds = Pattern.compile("between (\\S+) and (\\S+)\\.$").matcher(detail);
+        assertTrue(bounds.find(), detail);
+        assertEquals("1989-12-27T23:59:03.817Z", bounds.group(1));
+        assertEquals("2150-01-21T23:58:50.815Z", bounds.group(2));
+        for (String date : List.of(bounds.group(1), bounds.group(2))) {
+            var accepted = mockMvc.perform(post("/api/simulation/initialize")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(initializeBody(date, "")))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse();
+            String sessionID = JsonPath.read(
+                    accepted.getContentAsString(), "$.simulationMetaData.sessionID");
+            service.removeSimulation(sessionID);
+        }
     }
 
     @Test

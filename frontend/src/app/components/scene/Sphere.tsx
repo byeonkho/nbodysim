@@ -1,8 +1,8 @@
-import { useFrame, useLoader } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { AppDispatch, RootState } from "@/app/store/Store";
-import { bodyTextureLoader } from "./OptionalTextureLoader";
+import { bodyTextureLoader, useOptionalTexture } from "./OptionalTextureLoader";
 import { BODY_COLOR, toBodyKey } from "@/app/constants/BodyVisuals";
 import { RING_BODIES, HALO_BODIES } from "@/app/constants/BodyDecorations";
 import { IRREGULAR_BODIES } from "@/app/constants/BodyShapes";
@@ -111,8 +111,10 @@ const Sphere: React.FC<SphereProps> = ({
     return parent?.radius ?? 0;
   }, [orbitingBodyNameUpper, propsList]);
 
-  const texture = useLoader(bodyTextureLoader, textureUrl);
+  const texture = useOptionalTexture(bodyTextureLoader, textureUrl);
   const surfaceColor = !texture && bodyKey ? BODY_COLOR[bodyKey] : "white";
+  // Three compiles a different shader when a material gains its first map.
+  const materialKey = texture ? "textured" : "solid";
 
   // Scratch Vector3s for per-frame reads — never reallocated. Body-index
   // refs are lazily resolved on the first valid buffer (backend guarantees
@@ -271,9 +273,10 @@ const Sphere: React.FC<SphereProps> = ({
         >
           {!irregularGeometry && <sphereGeometry args={[radius, 32, 32]} />}
           {unlit ? (
-            <meshBasicMaterial map={texture} color={surfaceColor} />
+            <meshBasicMaterial key={materialKey} map={texture} color={surfaceColor} />
           ) : (
             <meshStandardMaterial
+              key={materialKey}
               map={texture} color={surfaceColor}
               onBeforeCompile={halfLambertOverride}
             />

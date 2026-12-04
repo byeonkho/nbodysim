@@ -1,7 +1,6 @@
 "use client";
 
-import { useLoader } from "@react-three/fiber";
-import { OptionalTextureLoader } from "./OptionalTextureLoader";
+import { OptionalTextureLoader, useOptionalTexture } from "./OptionalTextureLoader";
 import {
   EquirectangularReflectionMapping,
   SRGBColorSpace,
@@ -37,6 +36,6 @@ const skyboxLoader = new OptionalTextureLoader((texture) => {
 });
 
 export function Skybox() {
-  const texture = useLoader(skyboxLoader, SKYBOX_PATH);
+  const texture = useOptionalTexture(skyboxLoader, SKYBOX_PATH);
   return texture ? <primitive attach="background" object={texture} /> : null;
 }
