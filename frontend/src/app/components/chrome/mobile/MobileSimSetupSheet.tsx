@@ -1,5 +1,6 @@
 "use client";
 
+import { EpochInput, isSupportedEpoch } from "@/app/components/chrome/simSetup/EpochInput";
 import { useState, useId } from "react";
 import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
 import { Drawer } from "vaul";
@@ -165,13 +166,14 @@ export function MobileSimSetupSheet({
 
   const setSelection = (keys: BodyKey[]) => setSelectedBodies(new Set(keys));
 
+  const invalidDraft = selectedBodies.size === 0 || !isSupportedEpoch(epoch);
   const busy = submitMsg !== null;
 
   const handleRun = async () => {
+    if (invalidDraft || busy) return;
     const celestialBodyNames = Array.from(selectedBodies).map(
       (k) => BODY_DISPLAY[k],
     );
-    if (celestialBodyNames.length === 0 || busy) return;
 
     // A draft that exactly reproduces a canonical preset scenario plays the
     // precomputed clip from the edge: no session, no backend wake, instant
@@ -299,15 +301,7 @@ export function MobileSimSetupSheet({
               label="Epoch"
               help={EPOCH_COPY}
             >
-              <input
-                id={`${formId}-epoch`}
-                type="datetime-local"
-                step="0.001"
-                value={epoch}
-                onChange={(e) => setEpoch(e.target.value)}
-                className="w-full bg-transparent font-mono text-sm text-hi tabular outline-none focus:outline-solid focus:outline-2 focus:outline-offset-4 focus:outline-accent"
-                style={{ colorScheme: "dark" }}
-              />
+              <EpochInput id={`${formId}-epoch`} value={epoch} onChange={setEpoch} />
             </Field>
 
             {/* Reference frame */}
@@ -424,19 +418,19 @@ export function MobileSimSetupSheet({
               <button
                 type="button"
                 onClick={() => void handleRun()}
-                disabled={selectedBodies.size === 0 || busy}
+                disabled={invalidDraft || busy}
                 className="flex h-11 shrink-0 items-center gap-2 rounded-chip px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
                   background:
-                    selectedBodies.size === 0
+                    invalidDraft
                       ? "rgba(255,255,255,0.06)"
                       : "linear-gradient(180deg, #c4c8ff 0%, #9298ee 100%)",
                   color:
-                    selectedBodies.size === 0
+                    invalidDraft
                       ? "var(--color-subdim)"
                       : "#16182a",
                   boxShadow:
-                    selectedBodies.size === 0
+                    invalidDraft
                       ? "none"
                       : "0 0 0 3px rgba(164,168,255,0.18), 0 4px 14px rgba(146,152,238,0.45)",
                 }}

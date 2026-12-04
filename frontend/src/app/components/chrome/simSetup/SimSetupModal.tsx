@@ -12,6 +12,7 @@ import {
   INTEGRATOR_DEFAULT_BUCKETS,
   type FidelityBucket,
 } from "@/app/constants/PlaybackQuality";
+import { isSupportedEpoch } from "@/app/components/chrome/simSetup/EpochInput";
 import { SimParamsPane } from "@/app/components/chrome/simSetup/SimParamsPane";
 import { BodyCatalogPane } from "@/app/components/chrome/simSetup/BodyCatalogPane";
 import { matchPresetClip } from "@/app/utils/presetClipMatch";
@@ -85,14 +86,14 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
   const setSelection = (keys: BodyKey[]) => setSelectedBodies(new Set(keys));
 
   const enabled = selectedBodies.size;
+  const invalidDraft = enabled === 0 || !isSupportedEpoch(epoch);
   const busy = submitMsg !== null;
 
   const handleSubmit = async () => {
+    if (invalidDraft || busy) return;
     const celestialBodyNames = Array.from(selectedBodies).map(
       (k) => BODY_DISPLAY[k],
     );
-    if (celestialBodyNames.length === 0) return; // Run is disabled at 0 anyway
-    if (busy) return; // a Run is already in flight
 
     // A draft that exactly reproduces a canonical preset scenario plays the
     // precomputed clip from the edge: no session, no backend wake, instant
@@ -270,7 +271,7 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
               type="button"
               data-testid="run-sim"
               onClick={handleSubmit}
-              disabled={enabled === 0 || busy}
+              disabled={invalidDraft || busy}
               className="flex items-center gap-2.5 text-[14px] font-semibold disabled:cursor-not-allowed"
               style={{
                 padding: "12px 28px",
@@ -278,13 +279,13 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
                 border: "1px solid rgba(196,200,255,0.85)",
                 letterSpacing: "-0.005em",
                 background:
-                  enabled === 0
+                  invalidDraft
                     ? "rgba(255,255,255,0.06)"
                     : "linear-gradient(180deg, #c4c8ff 0%, #9298ee 100%)",
-                color: enabled === 0 ? "var(--color-subdim)" : "#16182a",
-                opacity: enabled === 0 ? 0.6 : 1,
+                color: invalidDraft ? "var(--color-subdim)" : "#16182a",
+                opacity: invalidDraft ? 0.6 : 1,
                 boxShadow:
-                  enabled === 0
+                  invalidDraft
                     ? "none"
                     : "0 0 0 3px rgba(164,168,255,0.18), 0 6px 20px rgba(146,152,238,0.5), inset 0 1px 0 rgba(255,255,255,0.55)",
               }}

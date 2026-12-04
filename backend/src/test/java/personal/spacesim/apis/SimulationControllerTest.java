@@ -153,6 +153,45 @@ class SimulationControllerTest {
                 .andExpect(jsonPath("$.simulationMetaData.sessionID").isString());
     }
 
+    private static String initializeBody(String date, String prior) {
+        return """
+                {"celestialBodyNames":["Sun","Earth"],"date":"%s","frame":"ICRF",
+                 "integrator":"EULER","timeStepUnit":"days","previousSessionID":"%s"}
+                """.formatted(date, prior);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2222-02-22T00:00:00Z", "1989-12-27T23:59:03.816Z", "2150-01-21T23:58:50.816Z"})
+    void unsupportedStartTimePreservesPreviousSession(String date) throws Exception {
+        String prior = liveSession();
+        try {
+            mockMvc.perform(post("/api/simulation/initialize")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(initializeBody(date, prior)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.detail", org.hamcrest.Matchers.containsString("1989-12-27")))
+                    .andExpect(jsonPath("$.detail", org.hamcrest.Matchers.containsString("2150-01-21")));
+
+            mockMvc.perform(post("/api/simulation/chunk")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sessionID\":\"" + prior + "\",\"expectedChunkIndex\":0}"))
+                    .andExpect(status().isOk());
+        } finally {
+            service.removeSimulation(prior);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1989-12-27T23:59:03.817Z", "2150-01-21T23:58:50.815Z"})
+    void initializeAcceptsFirstAndLastCoveredMilliseconds(String date) throws Exception {
+        mockMvc.perform(post("/api/simulation/initialize")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(initializeBody(date, "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.simulationMetaData.sessionID").isString());
+    }
+
     @Test
     void initializeWithPreviousSessionReleasesIt() throws Exception {
         String prior = liveSession();

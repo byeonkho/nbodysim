@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import personal.spacesim.constants.FidelityBucket;
@@ -42,6 +43,10 @@ public class SimulationController {
     // overflow-safe step count are what actually bound the response. Rejects
     // only absurd/garbage inputs (and reversed windows, checked alongside).
     private static final long MAX_GROUND_TRUTH_WINDOW_MS = 3000L * 365 * 24 * 60 * 60 * 1000;
+
+    // Inclusive epochs in the header of the bundled DE440 excerpt, expressed in TDB.
+    private static final AbsoluteDate EPHEMERIS_START = new AbsoluteDate("1989-12-28", TimeScalesFactory.getTDB());
+    private static final AbsoluteDate EPHEMERIS_END = new AbsoluteDate("2150-01-22", TimeScalesFactory.getTDB());
 
     private final SimulationSessionService simulationSessionService;
     private final GroundTruthProvider groundTruthProvider;
@@ -110,6 +115,14 @@ public class SimulationController {
             logger.warn("Rejecting /initialize with unparseable date '{}': {}",
                     request.date(), e.getMessage());
             return ResponseEntity.badRequest().build();
+        }
+
+        if (date.isBefore(EPHEMERIS_START) || date.isAfter(EPHEMERIS_END)) {
+            var utc = TimeScalesFactory.getUTC();
+            String detail = "Start time must be between "
+                    + EPHEMERIS_START.toStringWithoutUtcOffset(utc, 9) + " and "
+                    + EPHEMERIS_END.toStringWithoutUtcOffset(utc, 9) + " UTC.";
+            return ResponseEntity.of(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail)).build();
         }
 
         // Resolve the fidelity bucket. Null bucket → per-integrator landing

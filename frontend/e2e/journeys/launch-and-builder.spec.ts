@@ -52,6 +52,15 @@ journey("builder controls have visible accessible labels", async (j) => {
     name: "Run simulation",
     exact: true,
   });
+  const epoch = builder.getByLabel("Epoch", { exact: true });
+  const originalEpoch = await epoch.inputValue();
+  await epoch.fill("2222-02-22T00:00");
+  await expect(run).toBeDisabled();
+  await expect(epoch).toHaveAttribute("aria-invalid", "true");
+  await expect(epoch).toHaveAccessibleDescription(/1989.*2150/);
+  await j.screenshot("unsupported-start-time");
+  j.expectNoRequest("POST", /\/initialize$/);
+  await epoch.fill(originalEpoch);
   await expect(run).toBeEnabled();
   // Measure before tapping: locator actions may scroll an offscreen button
   // into view and conceal a footer layout regression.

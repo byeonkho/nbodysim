@@ -1,3 +1,4 @@
+import { EpochInput } from "@/app/components/chrome/simSetup/EpochInput";
 import { useId } from "react";
 import {
   FRAME_LABELS,
@@ -50,15 +51,7 @@ export function SimParamsPane({
       style={{ padding: "22px 24px" }}
     >
       <MField controlId={`${formId}-epoch`} label="Epoch" tooltip={EPOCH_COPY}>
-        <input
-          id={`${formId}-epoch`}
-          type="datetime-local"
-          value={epoch}
-          step="0.001"
-          onChange={(e) => onEpoch(e.target.value)}
-          className="text-hi tabular w-full bg-transparent font-mono text-[14px] outline-none focus:outline-solid focus:outline-2 focus:outline-offset-4 focus:outline-accent"
-          style={{ colorScheme: "dark" }}
-        />
+        <EpochInput id={`${formId}-epoch`} value={epoch} onChange={onEpoch} />
       </MField>
 
       <MField
