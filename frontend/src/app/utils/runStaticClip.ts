@@ -20,7 +20,7 @@ import {
   setIsPaused,
   setLastSimRequest,
 } from "@/app/store/slices/SimulationSlice";
-import { decodeOffMainThread } from "@/app/store/middleware/simulationRequestThunk";
+import { decodeSimulationChunk } from "@/app/store/middleware/simulationRequestThunk";
 import {
   clipUrl,
   parsePresetClipBundle,
@@ -108,7 +108,7 @@ export async function runStaticClip(
     // fresh, exactly-sized buffer.
     try {
       for (const chunk of chunks) {
-        const payload = await decodeOffMainThread(chunk.slice().buffer);
+        const payload = await decodeSimulationChunk(chunk.slice().buffer);
         // Superseded mid-decode: stop splicing clip chunks into a run that has
         // moved on. Mirrors the live chunk thunk's post-decode session check.
         if (!isCurrentLaunch(myEpoch)) return "superseded";

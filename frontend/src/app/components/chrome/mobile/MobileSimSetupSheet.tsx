@@ -435,16 +435,13 @@ export function MobileSimSetupSheet({
                       : "0 0 0 3px rgba(164,168,255,0.18), 0 4px 14px rgba(146,152,238,0.45)",
                 }}
               >
-                {busy ? (
-                  <>
+                <span aria-hidden className="inline-flex">
+                  {busy ? (
                     <span
                       className="inline-block h-[13px] w-[13px] animate-spin rounded-full border-2 border-current/30 border-t-current"
                       aria-hidden
                     />
-                    {submitMsg}
-                  </>
-                ) : (
-                  <>
+                  ) : (
                     <svg
                       width="12"
                       height="12"
@@ -454,9 +451,9 @@ export function MobileSimSetupSheet({
                     >
                       <path d="M3 2l8 4.5L3 11V2z" />
                     </svg>
-                    Run simulation
-                  </>
-                )}
+                  )}
+                </span>
+                <span key={busy ? "progress" : "idle"}>{submitMsg ?? "Run simulation"}</span>
               </button>
             </div>
           </div>

@@ -290,16 +290,13 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
                     : "0 0 0 3px rgba(164,168,255,0.18), 0 6px 20px rgba(146,152,238,0.5), inset 0 1px 0 rgba(255,255,255,0.55)",
               }}
             >
-              {busy ? (
-                <>
+              <span aria-hidden className="inline-flex">
+                {busy ? (
                   <span
                     className="inline-block h-[13px] w-[13px] animate-spin rounded-full border-2 border-current/30 border-t-current"
                     aria-hidden
                   />
-                  {submitMsg}
-                </>
-              ) : (
-                <>
+                ) : (
                   <svg
                     width="13"
                     height="13"
@@ -309,9 +306,9 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
                   >
                     <path d="M3 2l8 4.5L3 11V2z" />
                   </svg>
-                  Run simulation
-                </>
-              )}
+                )}
+              </span>
+              <span key={busy ? "progress" : "idle"}>{submitMsg ?? "Run simulation"}</span>
             </button>
           </div>
         </Dialog.Content>

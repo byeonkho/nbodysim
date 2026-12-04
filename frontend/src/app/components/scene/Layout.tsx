@@ -20,6 +20,7 @@ import { MobileChrome } from "@/app/components/chrome/mobile/MobileChrome";
 import { FirstMountAutorun } from "@/app/components/chrome/FirstMountAutorun";
 
 const Layout: React.FC = () => {
+  const [graphicsAvailable, setGraphicsAvailable] = useState<boolean | null>(null);
   const [simSetupOpen, setSimSetupOpen] = useState(false);
 
   // Read ?dev=… once on mount. useSyncExternalStore is the React-canonical
@@ -33,6 +34,22 @@ const Layout: React.FC = () => {
   );
 
   const isMobile = useIsMobile();
+
+  if (graphicsAvailable === false) {
+    return (
+      <main className="grid min-h-dvh place-items-center bg-space px-6 text-center text-hi">
+        <div className="max-w-sm">
+          <h1 className="text-xl font-semibold">3D graphics unavailable</h1>
+          <p className="mt-2 text-sm text-dim">
+            This simulator needs WebGL 2. Enable hardware acceleration in your browser
+            settings or open it in a browser that supports 3D graphics.
+          </p>
+          <button type="button" className="mt-5 rounded-lg border border-current px-4 py-2"
+            onClick={() => setGraphicsAvailable(null)}>Try again</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div className="flex w-screen h-screen overflow-hidden">
@@ -59,7 +76,7 @@ const Layout: React.FC = () => {
             background: `url("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QDMRXhpZgAASUkqAFgAAABPcGVuSW1hZ2VJTyAzLjEuMTMuMSA6IDdGOTYwOTMxNkY4ODM2QkFBRDBEMTY1NjM2MEIyMDZGMzE3OUE3OTAASAAAAAEAAABIAAAAAQAAAAQAMQECAEAAAAAIAAAAGgEFAAEAAABIAAAAGwEFAAEAAABQAAAAaYcEAAEAAACOAAAAAAAAAAQAAJAHAAQAAAAwMjMwAZEHAAQAAAABAgMAAKAHAAQAAAAwMTAwAaADAAEAAAABAAAAAAAAAP/bAEMACgcHCAcGCggICAsKCgsOGBAODQ0OHRUWERgjHyUkIh8iISYrNy8mKTQpISIwQTE0OTs+Pj4lLkRJQzxINz0+O//bAEMBCgsLDg0OHBAQHDsoIig7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7O//AABEIACAAQAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APHM04DNNFTRp3oAQJTgg7mmu2DTN5pATeTkcGmNGVoSQg9assA8WaAKRpM05xg0ymBKsZJ6VOwCR4709p48cLVd33GgCJjzTaewHakxQACrloVY7W6GqYFSI+00gJ7m22sdvIqsYyO1XFuhtwwzQZYT1WgZ/9k=") center/cover, var(--color-space)`,
           }}
         >
-          <Scene />
+          <Scene onGraphicsChange={setGraphicsAvailable} />
           {process.env.NEXT_PUBLIC_E2E === "1" && <E2eSceneProbe />}
         </div>
 
@@ -102,7 +119,7 @@ const Layout: React.FC = () => {
               plays the default clip a single time on first load; PlaybackGate
               handles hidden-tab auto-pause + the idle "still watching?" card
               for unattended live sessions. */}
-          <FirstMountAutorun />
+          {graphicsAvailable && <FirstMountAutorun />}
           <PlaybackGate />
 
           {devMode && <DevPanel />}

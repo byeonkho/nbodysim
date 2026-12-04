@@ -14,74 +14,82 @@ import {
 } from "@/app/store/slices/RequestSlice";
 import { REST_URL } from "@/app/utils/backendUrls";
 import type { AppDispatch, RootState } from "@/app/store/Store";
+import type { ChunkPayload } from "./decodeChunk";
 import type { DecodeResponse } from "./zstdWorker";
 import { computeBackoffMs, MAX_CHUNK_RETRY_ATTEMPTS } from "./chunkBackoff";
 
-interface ChunkPayload {
-  messageType: string;
-  bodyNames: string[];
-  bodyCount: number;
-  timestepCount: number;
-  positions: Float64Array;
-  timestamps: Float64Array;
-  referenceEpochs?: Float64Array;
-  mu: Record<string, number>;
-  deltaERelative: Float32Array;
-  dp853AvgStepSeconds: number | null;
-  dp853AcceptRate: number | null;
-}
-
-// Decoder Worker — module singleton, kept alive for the page session.
-let decoderWorker: Worker | null = null;
+// Wait for the worker to boot before transferring ownership of a chunk. If
+// startup fails, the original buffer is still available for local decoding.
+let workerStartup: Promise<Worker | null> | undefined;
 let decodeIdCounter = 0;
 const pendingDecodes = new Map<
   number,
   { resolve: (value: ChunkPayload) => void; reject: (reason: Error) => void }
 >();
 
-function getDecoderWorker(): Worker {
-  if (decoderWorker) return decoderWorker;
-  decoderWorker = new Worker(new URL("./zstdWorker.ts", import.meta.url), {
-    type: "module",
-  });
-  decoderWorker.onmessage = (event: MessageEvent<DecodeResponse>) => {
-    const { id } = event.data;
-    const pending = pendingDecodes.get(id);
-    if (!pending) return;
-    pendingDecodes.delete(id);
-    if ("error" in event.data) {
-      pending.reject(new Error(event.data.error));
-    } else {
-      pending.resolve(event.data.payload as ChunkPayload);
+function startDecoderWorker(): Promise<Worker | null> {
+  return new Promise((resolve) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL("./zstdWorker.ts", import.meta.url), { type: "module" });
+    } catch (error) {
+      console.warn("Decoder worker could not start", error);
+      resolve(null);
+      return;
     }
-  };
-  decoderWorker.onerror = (event: ErrorEvent) => {
-    console.error("zstd worker error:", event.message);
-    // A worker-level failure (the module or its WASM failed to load/run) means
-    // any in-flight decode will never get a response. Reject them so the chunk
-    // request surfaces an error (via the thunk's catch) instead of hanging
-    // forever.
-    const failure = new Error(
-      `Decoder worker failed: ${event.message || "unknown error"}`,
-    );
-    pendingDecodes.forEach((pending) => pending.reject(failure));
-    pendingDecodes.clear();
-    // Drop the worker so the next decode spins up a fresh one: self-heals a
-    // transient failure; a permanent one just re-surfaces the error.
-    decoderWorker = null;
-  };
-  return decoderWorker;
+
+    function unavailable(reason: string) {
+      console.warn("Decoder worker unavailable", reason);
+      clearTimeout(timeout);
+      worker.terminate();
+      workerStartup = Promise.resolve(null);
+      resolve(null);
+      // Already transferred buffers must be recovered by the chunk retry.
+      for (const pending of pendingDecodes.values()) {
+        pending.reject(new Error("The decoder worker stopped."));
+      }
+      pendingDecodes.clear();
+    }
+    const timeout = setTimeout(() => unavailable("Startup timed out"), 15_000);
+    worker.onerror = (event) => {
+      event.preventDefault();
+      unavailable(event.message || "Worker error");
+    };
+    worker.onmessageerror = () => unavailable("Unreadable worker message");
+    worker.onmessage = ({ data }: MessageEvent<DecodeResponse>) => {
+      if ("state" in data) {
+        if (data.state === "unavailable") unavailable("Decoder initialization failed");
+        else {
+          clearTimeout(timeout);
+          resolve(worker);
+        }
+        return;
+      }
+      const pending = pendingDecodes.get(data.id);
+      if (!pending) return;
+      pendingDecodes.delete(data.id);
+      if ("error" in data) pending.reject(new Error(data.error));
+      else pending.resolve(data.payload);
+    };
+  });
 }
 
-// Exported so the static-clip path can decode bundled chunks through the same
-// worker the live chunk path uses (one zstd worker for the page session).
-export function decodeOffMainThread(
-  buffer: ArrayBuffer,
-): Promise<ChunkPayload> {
+export async function decodeSimulationChunk(buffer: ArrayBuffer): Promise<ChunkPayload> {
+  workerStartup ??= startDecoderWorker();
+  const worker = await workerStartup;
+  if (!worker) {
+    const { decodeChunk } = await import("./decodeChunk");
+    return decodeChunk(buffer);
+  }
   const id = ++decodeIdCounter;
   return new Promise((resolve, reject) => {
     pendingDecodes.set(id, { resolve, reject });
-    getDecoderWorker().postMessage({ id, buffer }, [buffer]);
+    try {
+      worker.postMessage({ id, buffer }, [buffer]);
+    } catch (error) {
+      pendingDecodes.delete(id);
+      reject(error);
+    }
   });
 }
 
@@ -182,7 +190,7 @@ export const requestRunSimulation = createAsyncThunk<
 
       const buffer = await response.arrayBuffer();
       if (!ownsRequest()) return;
-      const messageData = await decodeOffMainThread(buffer);
+      const messageData = await decodeSimulationChunk(buffer);
 
       if (!ownsRequest()) return;
 

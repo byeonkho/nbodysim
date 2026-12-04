@@ -27,6 +27,10 @@ class FakeWorker {
   onerror: ((event: unknown) => void) | null = null;
   pending: number[] = [];
 
+  constructor() {
+    queueMicrotask(() => this.onmessage?.({ data: { state: "ready" } }));
+  }
+
   postMessage(message: { id: number }) {
     this.pending.push(message.id);
     FakeWorker.last = this;

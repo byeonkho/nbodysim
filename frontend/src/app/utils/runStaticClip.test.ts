@@ -52,7 +52,7 @@ const decodeMock = vi.fn(async () => ({
   dp853AcceptRate: null,
 }));
 vi.mock("@/app/store/middleware/simulationRequestThunk", () => ({
-  decodeOffMainThread: (buf: ArrayBuffer) => decodeMock(buf),
+  decodeSimulationChunk: (buf: ArrayBuffer) => decodeMock(buf),
   cancelChunkStream: vi.fn(),
 }));
 

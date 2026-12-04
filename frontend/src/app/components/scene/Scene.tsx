@@ -1,6 +1,6 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { WebGLCanvas } from "./WebGLCanvas";
 import { Grid } from "@react-three/drei";
 import { DoubleSide } from "three";
 import Camera from "@/app/components/scene/Camera";
@@ -43,7 +43,7 @@ import { useDevSettings } from "@/app/dev/devSettingsStore";
 // Layout.tsx supplies only the temporary CSS placeholder visible while the
 // full texture loads. <Skybox> mounts the NASA SVS map on scene.background.
 
-const Scene = () => {
+const Scene = ({ onGraphicsChange }: { onGraphicsChange: (available: boolean) => void }) => {
   const showPlanetInfoOverlay = useSelector(selectShowPlanetInfoOverlay);
   const driftOverlayEnabled = useSelector(selectOverlayEnabled);
   const dispatch = useDispatch();
@@ -151,7 +151,8 @@ const Scene = () => {
   }, [celestialBodyPropertiesList]);
 
   return (
-    <Canvas
+    <WebGLCanvas
+      onAvailability={onGraphicsChange}
       // `flat` disables tone mapping (sets renderer.toneMapping =
       // NoToneMapping). R3F defaults to ACESFilmicToneMapping, which
       // is film-style midtone-lifting designed for HDR scenes — fights
@@ -165,7 +166,7 @@ const Scene = () => {
       // preserveDrawingBuffer only under e2e: headless Chromium clears the
       // WebGL buffer after compositing, so a Playwright readPixels grab comes
       // back blank without it. Off in production (it carries a small perf cost).
-      gl={{ alpha: true, preserveDrawingBuffer: process.env.NEXT_PUBLIC_E2E === "1" }}
+      preserveDrawingBuffer={process.env.NEXT_PUBLIC_E2E === "1"}
       onPointerMissed={() => {
         dispatch(setIsBodyActive(false));
       }}
@@ -296,7 +297,7 @@ const Scene = () => {
               />
             );
           })}
-    </Canvas>
+    </WebGLCanvas>
   );
 };
 

@@ -2,7 +2,8 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import { AppDispatch, RootState } from "@/app/store/Store";
-import { toBodyKey } from "@/app/constants/BodyVisuals";
+import { bodyTextureLoader } from "./OptionalTextureLoader";
+import { BODY_COLOR, toBodyKey } from "@/app/constants/BodyVisuals";
 import { RING_BODIES, HALO_BODIES } from "@/app/constants/BodyDecorations";
 import { IRREGULAR_BODIES } from "@/app/constants/BodyShapes";
 import { makeIrregularGeometry } from "@/app/utils/irregularGeometry";
@@ -26,7 +27,7 @@ import * as THREE from "three";
 interface SphereProps {
   name: string;
   radius: number;
-  textureUrl?: string;
+  textureUrl: string;
   rotationSpeed?: number;
   unlit?: boolean;
 }
@@ -110,11 +111,8 @@ const Sphere: React.FC<SphereProps> = ({
     return parent?.radius ?? 0;
   }, [orbitingBodyNameUpper, propsList]);
 
-  const texture = useLoader(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    THREE.TextureLoader as any,
-    textureUrl || "/path/to/placeholder.png",
-  );
+  const texture = useLoader(bodyTextureLoader, textureUrl);
+  const surfaceColor = !texture && bodyKey ? BODY_COLOR[bodyKey] : "white";
 
   // Scratch Vector3s for per-frame reads — never reallocated. Body-index
   // refs are lazily resolved on the first valid buffer (backend guarantees
@@ -273,10 +271,10 @@ const Sphere: React.FC<SphereProps> = ({
         >
           {!irregularGeometry && <sphereGeometry args={[radius, 32, 32]} />}
           {unlit ? (
-            <meshBasicMaterial map={textureUrl ? texture : undefined} />
+            <meshBasicMaterial map={texture} color={surfaceColor} />
           ) : (
             <meshStandardMaterial
-              map={textureUrl ? texture : undefined}
+              map={texture} color={surfaceColor}
               onBeforeCompile={halfLambertOverride}
             />
           )}

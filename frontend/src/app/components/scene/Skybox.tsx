@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback } from "react";
-import { useTexture } from "@react-three/drei";
+import { useLoader } from "@react-three/fiber";
+import { OptionalTextureLoader } from "./OptionalTextureLoader";
 import {
   EquirectangularReflectionMapping,
   SRGBColorSpace,
-  Texture,
 } from "three";
 
 // Deep-space skybox — equirectangular star map mounted directly on
@@ -32,17 +31,12 @@ import {
 // same way the preset clips are: bump to -v2 when the texture is replaced.
 const SKYBOX_PATH = "/textures/skybox/skybox-full-v1.jpg";
 
+const skyboxLoader = new OptionalTextureLoader((texture) => {
+  texture.mapping = EquirectangularReflectionMapping;
+  texture.colorSpace = SRGBColorSpace;
+});
+
 export function Skybox() {
-  // onLoad fires once in a useLayoutEffect inside useTexture, before the
-  // returned texture is consumed by render — the canonical drei seam for
-  // setting non-default texture properties without violating React 19's
-  // immutability rule.
-  const onLoad = useCallback((texture: Texture) => {
-    texture.mapping = EquirectangularReflectionMapping;
-    texture.colorSpace = SRGBColorSpace;
-  }, []);
-
-  const texture = useTexture(SKYBOX_PATH, onLoad);
-
-  return <primitive attach="background" object={texture} />;
+  const texture = useLoader(skyboxLoader, SKYBOX_PATH);
+  return texture ? <primitive attach="background" object={texture} /> : null;
 }

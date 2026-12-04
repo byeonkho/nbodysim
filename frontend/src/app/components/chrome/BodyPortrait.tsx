@@ -1,12 +1,16 @@
 "use client";
 
-import { Canvas, useFrame, useLoader } from "@react-three/fiber";
-import { Suspense, useRef } from "react";
+import { useFrame, useLoader } from "@react-three/fiber";
+import { Suspense, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import * as THREE from "three";
 import { type BodyKey, BODY_COLOR, BODY_TEXTURE } from "@/app/constants/BodyVisuals";
 import { readBodyPositionInto } from "@/app/store/chunkBuffer";
 import type { RootState } from "@/app/store/Store";
+
+import { WebGLCanvas } from "../scene/WebGLCanvas";
+import { bodyTextureLoader } from "../scene/OptionalTextureLoader";
+import { BodySphere } from "./BodySphere";
 
 // Small live render of the selected body for the info-panel header. A textured
 // sphere lit from the Sun's real direction (so its real day/night phase reads),
@@ -31,6 +35,8 @@ interface BodyPortraitProps {
 }
 
 export function BodyPortrait({ body, size = 44 }: BodyPortraitProps) {
+  const [available, setAvailable] = useState<boolean | null>(null);
+  if (available === false) return <BodySphere body={body} size={size} glow />;
   return (
     <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
       {/* Subtle body-tinted glow ring, preserving the header's prior look. */}
@@ -43,9 +49,9 @@ export function BodyPortrait({ body, size = 44 }: BodyPortraitProps) {
           boxShadow: `0 0 ${Math.round(size * 0.4)}px ${BODY_COLOR[body]}55`,
         }}
       />
-      <Canvas
+      <WebGLCanvas
+        onAvailability={setAvailable}
         flat
-        gl={{ alpha: true }}
         dpr={[1, 2]}
         camera={{ position: [0, 0, CAM_DIST], fov: 30, near: 0.1, far: 100 }}
         style={{ width: size, height: size, position: "relative", pointerEvents: "none" }}
@@ -53,7 +59,7 @@ export function BodyPortrait({ body, size = 44 }: BodyPortraitProps) {
         <Suspense fallback={null}>
           <PortraitSphere body={body} />
         </Suspense>
-      </Canvas>
+      </WebGLCanvas>
     </div>
   );
 }
@@ -64,11 +70,8 @@ function PortraitSphere({ body }: { body: BodyKey }) {
   const store = useStore<RootState>();
   const isSun = body === "SUN";
 
-  const texture = useLoader(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    THREE.TextureLoader as any,
-    BODY_TEXTURE[body].src,
-  );
+  const texture = useLoader(bodyTextureLoader, BODY_TEXTURE[body].src);
+  const surfaceColor = texture ? "white" : BODY_COLOR[body];
 
   // Scratch vectors — never reallocated (hot path).
   const bodyScratch = useRef(new THREE.Vector3());
@@ -146,9 +149,9 @@ function PortraitSphere({ body }: { body: BodyKey }) {
       <mesh ref={meshRef}>
         <sphereGeometry args={[SPHERE_RADIUS, 48, 48]} />
         {isSun ? (
-          <meshBasicMaterial map={texture} />
+          <meshBasicMaterial map={texture} color={surfaceColor} />
         ) : (
-          <meshStandardMaterial map={texture} />
+          <meshStandardMaterial map={texture} color={surfaceColor} />
         )}
       </mesh>
     </>
