@@ -239,3 +239,12 @@ it("uses the same UTC day as playback when the nearest sample is tomorrow", () =
     expect(flyby?.message).toContain("1970-01-06");
   }
 });
+
+it("reports a solar minimum once even when the right peak arrives a chunk later", () => {
+  const scanner = new NotableEventStreamScanner();
+  const events = [
+    ...scanner.consume(radialChunk([8, 4, 2, 4], 0), 0),
+    ...scanner.consume(radialChunk([8, 4], 4), 4),
+  ];
+  expect(events.map((e) => e.type)).toEqual(["perihelion", "aphelion"]);
+});

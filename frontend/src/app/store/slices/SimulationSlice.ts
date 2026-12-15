@@ -386,6 +386,8 @@ export const simulationSlice = createSlice({
 
       state.hasReceivedFirstChunk = true;
       state.chunksAppended += 1;
+      // The user may have selected reverse before the first sample existed.
+      stopAtBoundary(state);
     },
 
     // Marks the live session gone WITHOUT wiping the buffer: the prefetch loop

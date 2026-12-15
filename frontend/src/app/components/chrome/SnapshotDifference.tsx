@@ -60,7 +60,7 @@ export function SnapshotDifference({ body }: { body: string }) {
           simulation.simulationParameters.celestialBodyPropertiesList,
         )
       ) {
-        kmRef.current.textContent = "—";
+        kmRef.current.textContent = "Waiting for reference…";
         angleRef.current.textContent = "—";
         return;
       }

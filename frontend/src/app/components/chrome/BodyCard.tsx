@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { bodyReadout } from "@/app/utils/bodyReadout";
 import {
-  type CelestialBodyProperties,
   selectActiveBodyName,
   selectCelestialBodyPropertiesList,
   selectDisplayFrame,
@@ -67,36 +67,13 @@ export function BodyCard() {
   const infoCollapsed = useSelector(selectInfoPanelCollapsed);
 
   const upperName = activeName?.trim().toUpperCase() ?? "";
-  const activeProps = propsList?.find(
-    (p: CelestialBodyProperties) => p.name?.trim().toUpperCase() === upperName,
-  );
-  const orbitingNameUpper =
-    activeProps?.orbitingBody?.trim().toUpperCase() ?? "";
-
-  // State vector reference body — what range/speed/position are computed
-  // against. Independent of Keplerian orbital reference (which is always
-  // orbitingNameUpper, frame-invariant — orbital shape is a physical
-  // characterization, not a viewing convention).
-  //
-  // Resolution rules:
-  //   1. Moon is special-cased to Earth regardless of display frame —
-  //      the Moon's natural reference body is always Earth, and showing
-  //      its heliocentric position in helio mode is huge wobbly numbers
-  //      that don't read as anything meaningful.
-  //   2. In geo mode, every other body uses Earth as reference (matches
-  //      the 3D scene's pivot — what you see is what's tabulated).
-  //   3. In helio mode, every other body uses its orbitingBody (Sun for
-  //      planets, leaving "Range to Sun" as the natural readout).
-  //
-  // Edge case: if the resolved reference IS the active body (Sun in
-  // helio, Earth in geo), all state vector rows render "—" — there's
-  // no meaningful self-relative measurement.
-  const stateVectorRefNameUpper =
-    upperName === "MOON"
-      ? "EARTH"
-      : displayFrame === "geo"
-        ? "EARTH"
-        : orbitingNameUpper;
+  const {
+    activeProps,
+    orbitingNameUpper,
+    stateVectorRefNameUpper,
+    orbitalMu,
+    guidance,
+  } = bodyReadout(propsList, upperName, displayFrame);
 
   const rangeRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -104,9 +81,6 @@ export function BodyCard() {
   const ryRef = useRef<HTMLSpanElement>(null);
   const vmagRef = useRef<HTMLSpanElement>(null);
 
-  // Keplerian elements refs — populated only when the orbiting body's µ is
-  // known. Sun rows render "—" because the Sun has no orbiting body in the
-  // current scene topology.
   const semiMajorRef = useRef<HTMLSpanElement>(null);
   const eccentricityRef = useRef<HTMLSpanElement>(null);
   const inclinationRef = useRef<HTMLSpanElement>(null);
@@ -131,14 +105,6 @@ export function BodyCard() {
   );
 
   const velocityScratch = useRef<Vector3Simple>({ x: 0, y: 0, z: 0 });
-
-  // Older live servers only provide the parent GM. New runs provide the
-  // pair GM, including the child's pull when it participates in gravity.
-  const orbitingProps = propsList?.find(
-    (p: CelestialBodyProperties) =>
-      p.name?.trim().toUpperCase() === orbitingNameUpper,
-  );
-  const orbitalMu = activeProps?.orbitalMu ?? orbitingProps?.mu;
 
   useEffect(() => {
     if (!isBodyActive || !upperName || !activeProps) return;
@@ -332,9 +298,7 @@ export function BodyCard() {
   // not the orbital reference. So Mars in geo says "Range to Earth"
   // even though the Keplerian section below still characterises Mars's
   // heliocentric orbit.
-  const stateVectorRefDisplay = stateVectorRefNameUpper
-    ? toTitleCase(stateVectorRefNameUpper)
-    : "—";
+  const stateVectorRefDisplay = toTitleCase(stateVectorRefNameUpper);
 
   return (
     <div
@@ -367,37 +331,43 @@ export function BodyCard() {
       {!infoCollapsed && (
         <>
           <div className="text-dim mb-1.5 text-[11px] leading-[1.55]">
-            {frameLabel} view.
+            {frameLabel} view. {guidance}
           </div>
 
-          <SectionLabel>
-            <span className="inline-flex items-center gap-1">
-              State vector · J2000
-              <InfoTooltip label="What is the state vector?">
-                {STATE_VECTOR_COPY}
-              </InfoTooltip>
-            </span>
-          </SectionLabel>
-          <KvRow k={`Range to ${stateVectorRefDisplay}`} valueRef={rangeRef} />
-          <KvRow k="Speed" valueRef={speedRef} accent />
-          <KvRow k="r⃗ · x" valueRef={rxRef} />
-          <KvRow k="r⃗ · y" valueRef={ryRef} />
-          <KvRow k="v⃗ · ‖" valueRef={vmagRef} />
-
-          <SectionLabel>
-            <span className="inline-flex items-center gap-1">
-              Keplerian elements
-              <InfoTooltip label="What are Keplerian elements?">
-                {KEPLERIAN_COPY}
-              </InfoTooltip>
-            </span>
-          </SectionLabel>
-          <KvRow k="Semi-major axis · a" valueRef={semiMajorRef} />
-          <KvRow k="Eccentricity · e" valueRef={eccentricityRef} />
-          <KvRow k="Inclination · i" valueRef={inclinationRef} />
-          <KvRow k="True anomaly · ν" valueRef={trueAnomalyRef} />
-          <KvRow k="Period · T" valueRef={periodRef} />
-
+          {stateVectorRefNameUpper && (
+            <>
+              <SectionLabel>
+                <span className="inline-flex items-center gap-1">
+                  State vector · J2000
+                  <InfoTooltip label="What is the state vector?">
+                    {STATE_VECTOR_COPY}
+                  </InfoTooltip>
+                </span>
+              </SectionLabel>
+              <KvRow k={`Range to ${stateVectorRefDisplay}`} valueRef={rangeRef} />
+              <KvRow k="Speed" valueRef={speedRef} accent />
+              <KvRow k="r⃗ · x" valueRef={rxRef} />
+              <KvRow k="r⃗ · y" valueRef={ryRef} />
+              <KvRow k="v⃗ · ‖" valueRef={vmagRef} />
+            </>
+          )}
+          {(orbitalMu ?? 0) > 0 && (
+            <>
+              <SectionLabel>
+                <span className="inline-flex items-center gap-1">
+                  Keplerian elements
+                  <InfoTooltip label="What are Keplerian elements?">
+                    {KEPLERIAN_COPY}
+                  </InfoTooltip>
+                </span>
+              </SectionLabel>
+              <KvRow k="Semi-major axis · a" valueRef={semiMajorRef} />
+              <KvRow k="Eccentricity · e" valueRef={eccentricityRef} />
+              <KvRow k="Inclination · i" valueRef={inclinationRef} />
+              <KvRow k="True anomaly · ν" valueRef={trueAnomalyRef} />
+              <KvRow k="Period · T" valueRef={periodRef} />
+            </>
+          )}
           <SectionLabel>
             <span className="inline-flex items-center gap-1">
               System energy drift

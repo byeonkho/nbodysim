@@ -5,12 +5,13 @@ import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { bodyReadout } from "@/app/utils/bodyReadout";
 import {
-  type CelestialBodyProperties,
   selectActiveBodyName,
   selectCelestialBodyPropertiesList,
   selectIsBodyActive,
   selectSimulationScale,
+  selectDisplayFrame,
   type Vector3Simple,
 } from "@/app/store/slices/SimulationSlice";
 import {
@@ -66,40 +67,24 @@ export function Reticle() {
   const velScratch = useRef<Vector3Simple>({ x: 0, y: 0, z: 0 });
   const parentWorldScratch = useRef(new THREE.Vector3());
   const childDeltaScratch = useRef<Vector3Simple>({ x: 0, y: 0, z: 0 });
-  // Cached slot indices for the focused body, its orbital parent, and the
-  // frame-aware state reference. Reticle is an active-body component whose
-  // indices depend on every input the lazy resolve reads: buffer identity,
-  // the active body, the display frame (the state-reference target switches
-  // to Earth in geo mode; see stateRefNameUpper below), and the parent name
-  // derived from props. The guard keys on all four; keying on fewer would
-  // serve a stale index when one of them changes alone. Mirrors
-  // DriftOverlay's shape, plus the frame and parent keys.
+  // Cache slots by the actual reference names. Frame switches may change
+  // the range reference without changing the orbital parent.
   const bodyIdxRef = useRef<number>(-1);
   const orbitingIdxRef = useRef<number>(-1);
   const stateRefIdxRef = useRef<number>(-1);
   const resolvedBufferRef = useRef<object | null>(null);
   const resolvedBodyRef = useRef<string | null>(null);
-  const resolvedFrameRef = useRef<string | null>(null);
+  const resolvedReferenceRef = useRef<string | null>(null);
   const resolvedOrbitingRef = useRef<string | null>(null);
   const lastRange = useRef<string>("");
   const lastVel = useRef<string>("");
 
   const upperName = activeBodyName?.trim().toUpperCase() ?? "";
-  const activeProps: CelestialBodyProperties | undefined = upperName
-    ? propsList?.find(
-        (p: CelestialBodyProperties) =>
-          p.name?.trim().toUpperCase() === upperName,
-      )
-    : undefined;
-  const orbitingNameUpper =
-    activeProps?.orbitingBody?.trim().toUpperCase() ?? "";
+  const frame = useSelector(selectDisplayFrame);
+  const { activeProps, orbitingNameUpper, parent, stateVectorRefNameUpper } =
+    bodyReadout(propsList, upperName, frame);
   const ownRadiusM = activeProps?.radius ?? 0;
-  const parentRadiusM = orbitingNameUpper
-    ? (propsList?.find(
-        (p: CelestialBodyProperties) =>
-          p.name?.trim().toUpperCase() === orbitingNameUpper,
-      )?.radius ?? 0)
-    : 0;
+  const parentRadiusM = parent?.radius ?? 0;
 
   useFrame(() => {
     if (!isBodyActive || !upperName || !activeProps || !groupRef.current)
@@ -113,13 +98,11 @@ export function Reticle() {
     const displayFrame = state.simulation.simulationParameters.displayFrame;
 
     // Invalidate cached indices when any resolution input changes: buffer
-    // identity (new simulation), active body (focus switch), display frame
-    // (the state reference switches to Earth in geo mode), or the derived
-    // parent name.
+    // identity (new simulation), active body, state reference or orbital parent.
     if (
       resolvedBufferRef.current !== buffer ||
       resolvedBodyRef.current !== upperName ||
-      resolvedFrameRef.current !== displayFrame ||
+      resolvedReferenceRef.current !== stateVectorRefNameUpper ||
       resolvedOrbitingRef.current !== orbitingNameUpper
     ) {
       bodyIdxRef.current = -1;
@@ -127,7 +110,7 @@ export function Reticle() {
       stateRefIdxRef.current = -1;
       resolvedBufferRef.current = buffer;
       resolvedBodyRef.current = upperName;
-      resolvedFrameRef.current = displayFrame;
+      resolvedReferenceRef.current = stateVectorRefNameUpper;
       resolvedOrbitingRef.current = orbitingNameUpper;
     }
     // Lazy-resolve: one set of map scans per (sim, focus, frame, parent) change.
@@ -139,16 +122,9 @@ export function Reticle() {
       orbitingIdxRef.current = orbitingNameUpper
         ? findBodyIndexCaseInsensitive(buffer, orbitingNameUpper)
         : -1;
-      const stateRefNameUpper =
-        upperName === "MOON"
-          ? "EARTH"
-          : displayFrame === "geo"
-            ? "EARTH"
-            : orbitingNameUpper;
-      stateRefIdxRef.current =
-        stateRefNameUpper && stateRefNameUpper !== upperName
-          ? findBodyIndexCaseInsensitive(buffer, stateRefNameUpper)
-          : -1;
+      stateRefIdxRef.current = stateVectorRefNameUpper
+        ? findBodyIndexCaseInsensitive(buffer, stateVectorRefNameUpper)
+        : -1;
     }
     const bodyIdx = bodyIdxRef.current;
     if (bodyIdx < 0) return;
@@ -210,18 +186,7 @@ export function Reticle() {
       );
     }
 
-    if (stateRefIdx < 0) {
-      // No frame-aware state reference. Show dashes.
-      if (rangeRef.current && lastRange.current !== "—") {
-        rangeRef.current.textContent = "—";
-        lastRange.current = "—";
-      }
-      if (velRef.current && lastVel.current !== "—") {
-        velRef.current.textContent = "—";
-        lastVel.current = "—";
-      }
-      return;
-    }
+    if (stateRefIdx < 0) return;
 
     readBodyStateInto(
       stateRefPosVec.current,
@@ -255,7 +220,7 @@ export function Reticle() {
   useEffect(() => {
     lastRange.current = "";
     lastVel.current = "";
-  }, [activeBodyName]);
+  }, [activeBodyName, stateVectorRefNameUpper]);
 
   if (!upperName || !isBodyActive || !activeProps) return null;
 
@@ -333,10 +298,12 @@ export function Reticle() {
             <div className="text-accent text-[10px] font-semibold">
               {display}
             </div>
-            <div className="text-dim mt-0.5 text-[9.5px]">
-              Range <span ref={rangeRef}>—</span> · v{" "}
-              <span ref={velRef}>—</span>
-            </div>
+            {stateVectorRefNameUpper && (
+              <div className="text-dim mt-0.5 text-[9.5px]">
+                Range <span ref={rangeRef}>—</span> · v{" "}
+                <span ref={velRef}>—</span>
+              </div>
+            )}
           </div>
         </div>
       </Html>

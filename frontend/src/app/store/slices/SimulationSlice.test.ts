@@ -391,3 +391,15 @@ describe("display frame availability", () => {
     expect(state.simulationParameters.displayFrame).toBe("helio");
   });
 });
+
+it("pauses reverse playback when the first live chunk arrives at the start", () => {
+  let state = simulationReducer(init(), loadSimulation(newParams("live")));
+  state = simulationReducer(state, setIsPaused(false));
+  state = simulationReducer(state, setSpeedMultiplier("decrease"));
+  state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload()));
+  expect(state.timeState.isPaused).toBe(true);
+  expect(state.timeState.currentTimeStepIndex).toBe(0);
+  state = simulationReducer(state, togglePause());
+  expect(state.timeState.speedMultiplier).toBe(1);
+  expect(state.timeState.isPaused).toBe(false);
+});

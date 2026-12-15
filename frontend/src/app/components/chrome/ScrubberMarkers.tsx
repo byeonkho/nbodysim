@@ -16,6 +16,7 @@ import {
   selectTotalTimeSteps,
   setCurrentTimeStepIndex,
 } from "@/app/store/slices/SimulationSlice";
+import { setEventPickerOpen } from "@/app/store/slices/UISlice";
 import { layoutMarkers } from "@/app/utils/markerLayout";
 
 // Shared marker overlay for the desktop and mobile scrubbers. Absolutely fills
@@ -178,6 +179,14 @@ function EventChoices({
   start: number;
   seek: (index: number) => void;
 }) {
+  const dispatch = useDispatch();
+  // Resume the lesson even if a moving buffer removes the open group.
+  useEffect(() => {
+    dispatch(setEventPickerOpen(true));
+    return () => {
+      dispatch(setEventPickerOpen(false));
+    };
+  }, [dispatch]);
   const buffer = useSelector(
     (state: RootState) => state.simulation.chunkBuffer,
   );

@@ -69,3 +69,48 @@ journey(
   },
   { viewports: ["mobile"] },
 );
+
+journey(
+  "Build lesson follows the expanded dock on a short landscape screen",
+  async (j) => {
+    const { page } = j;
+    await page.setViewportSize({ width: 640, height: 360 });
+    await j.goto("/");
+    const tour = page.getByRole("dialog", { name: "Intro tour" });
+    for (const label of ["Welcome", "Tip", "Move around"]) {
+      await expect(tour).toContainText(label);
+      await tour.getByRole("button", { name: "Next" }).tap();
+    }
+    await expect(tour).toContainText("Build your own");
+    const fab = page.getByRole("button", { name: "Build simulation" });
+    const before = (await fab.boundingBox())!;
+    await page.getByRole("button", { name: "Expand controls" }).tap();
+    await expect
+      .poll(async () => (await fab.boundingBox())!.y)
+      .toBeLessThan(before.y - 50);
+    await expect
+      .poll(() =>
+        fab.evaluate((el) => {
+          const ring = document
+            .querySelector('[data-testid="mobile-tour-spotlight"]')
+            ?.getBoundingClientRect();
+          const r = el.getBoundingClientRect();
+          return (
+            !!ring &&
+            Math.abs(r.top - ring.top - 8) < 1 &&
+            Math.abs(r.left - ring.left - 8) < 1
+          );
+        }),
+      )
+      .toBe(true);
+    await expect(tour).toBeInViewport({ ratio: 1 });
+    await j.screenshot("expanded-build");
+    await fab.tap();
+    await expect(
+      page.getByText("Configure simulation", { exact: true }),
+    ).toBeVisible();
+    await expect(tour).toBeHidden();
+    await j.expectCanvasPainted();
+  },
+  { viewports: ["mobile"] },
+);

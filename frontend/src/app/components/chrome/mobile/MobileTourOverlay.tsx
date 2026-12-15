@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { selectHasReceivedFirstChunk, selectIsBodyActive } from "@/app/store/slices/SimulationSlice";
+import { selectEventPickerOpen } from "@/app/store/slices/UISlice";
 import { useTourTarget } from "@/app/components/interface/tour/useTourTarget";
 import {
   MOBILE_TOUR_STEPS,
@@ -43,7 +44,8 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
   // A visitor can follow the inspect prompt and open the body sheet. Resume
   // at the same step once the sheet closes and its controls are back.
   const inspecting = useSelector(selectIsBodyActive);
-  const active = !seen && hasFirstChunk && !finished && !inspecting;
+  const picking = useSelector(selectEventPickerOpen);
+  const active = !seen && hasFirstChunk && !finished && !inspecting && !picking;
 
   const step = active ? MOBILE_TOUR_STEPS[stepIndex] : null;
 
@@ -118,9 +120,11 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
     // half (the build FAB), so the card never runs off the screen edge.
     const targetMid = spotlight.top + spotlight.height / 2;
     cardWrap =
-      targetMid < window.innerHeight / 2
-        ? { left, top: spotlight.top + spotlight.height + CARD_MARGIN }
-        : { left, bottom: window.innerHeight - spotlight.top + CARD_MARGIN };
+      step.id === "build" && spotlight.left >= cardW + 2 * CARD_MARGIN
+        ? { left: spotlight.left - cardW - CARD_MARGIN, top: "50%", transform: "translateY(-50%)" }
+        : targetMid < window.innerHeight / 2
+          ? { left, top: spotlight.top + spotlight.height + CARD_MARGIN }
+          : { left, bottom: window.innerHeight - spotlight.top + CARD_MARGIN };
   } else if (step.placement === "bottom") {
     cardWrap = {
       left: "50%",
@@ -146,6 +150,7 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
       {spotlight && (
         <div
           aria-hidden="true"
+          data-testid="mobile-tour-spotlight"
           className="fixed"
           style={{
             left: spotlight.left,

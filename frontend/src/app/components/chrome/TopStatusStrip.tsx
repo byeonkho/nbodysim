@@ -129,7 +129,11 @@ export function TopStatusStrip({
     const tick = () => {
       const state = store.getState();
       const buffer = state.simulation.chunkBuffer;
-      if (!buffer || !deltaERef.current) return;
+      if (!deltaERef.current) return;
+      if (!buffer) {
+        deltaERef.current.textContent = "—";
+        return;
+      }
       // currentTimeStepIndex is buffer-relative — the slice decrements
       // it on eviction (SimulationSlice.appendChunkToBuffer shifts the
       // play head left by `shifted`). No need to subtract bufferStartTimestep.

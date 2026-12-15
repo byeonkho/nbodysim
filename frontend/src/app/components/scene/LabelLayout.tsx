@@ -21,7 +21,7 @@ export class SceneLabel implements LabelBox {
   top = 0;
   hovered = false;
   placement = -1;
-  applied = -1;
+  applied: number | null = null;
   node: HTMLDivElement | null = null;
 
   track(position: Vector3, hovered: boolean) {
@@ -50,7 +50,8 @@ export class SceneLabel implements LabelBox {
   attach = (node: HTMLDivElement | null) => {
     if (!node) return;
     this.node = node;
-    this.applied = -1;
+    // A reused node may still be visible from its previous layout.
+    this.applied = null;
     const observer = new ResizeObserver(([entry]) => {
       this.width = Math.ceil(entry.contentRect.width);
       this.height = Math.ceil(entry.contentRect.height);

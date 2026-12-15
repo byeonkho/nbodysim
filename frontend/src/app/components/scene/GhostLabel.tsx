@@ -101,6 +101,7 @@ export function GhostLabel({
           p.name?.trim().toUpperCase() === orbitingNameUpper,
       )
     : undefined;
+  const hasParent = !!parentProps && orbitingNameUpper !== upperName;
   const parentRadiusM = parentProps?.radius ?? 0;
   const orbitalMu = properties?.orbitalMu ?? parentProps?.mu ?? 0;
 
@@ -117,6 +118,8 @@ export function GhostLabel({
       bodyIdxRef.current = -1;
       orbitingIdxRef.current = -1;
       resolvedBufferRef.current = buffer;
+      lastAu.current = "";
+      frameCounter.current = TEXT_THROTTLE_FRAMES;
     }
     // Lazy-resolve: one map pass per simulation, O(1) reads per frame after.
     if (bodyIdxRef.current === -1) {
@@ -198,7 +201,7 @@ export function GhostLabel({
     frameCounter.current++;
     if (frameCounter.current >= TEXT_THROTTLE_FRAMES) {
       frameCounter.current = 0;
-      if (orbitingIdx >= 0) {
+      if (hasParent && orbitingIdx >= 0) {
         readBodyPositionInto(orbitingPosVec.current, buffer, idx, orbitingIdx);
         // THREE.Vector3 is structurally a Vector3Simple (x/y/z fields); pass
         // the scratch vectors directly instead of copying into per-call
@@ -290,11 +293,13 @@ export function GhostLabel({
           >
             {display}
           </div>
-          <div
-            ref={auRef}
-            className="tabular mt-0.5 font-mono text-[8.5px]"
-            style={{ color: "rgba(220,221,227,0.62)" }}
-          />
+          {hasParent && (
+            <div
+              ref={auRef}
+              className="tabular mt-0.5 font-mono text-[8.5px]"
+              style={{ color: "rgba(220,221,227,0.62)" }}
+            />
+          )}
           {moonCount != null && moonCount > 0 && (
             <div
               className="mt-0.5 font-mono text-[8.5px] normal-case"
@@ -314,7 +319,7 @@ export function GhostLabel({
             >
               <StatRow label="Mass" value={formatMassKg(properties.mass)} />
               <StatRow label="Radius" value={formatRadiusKm(ownRadiusM)} />
-              {orbitingNameUpper && (
+              {hasParent && (
                 <>
                   <StatRow label="Period" valueRef={periodRef} />
                   <StatRow label="Speed" valueRef={speedRef} />

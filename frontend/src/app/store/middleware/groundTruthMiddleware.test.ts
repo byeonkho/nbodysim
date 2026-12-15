@@ -6,6 +6,7 @@ import simulationReducer, {
   setIsBodyActive,
   setCurrentTimeStepIndex,
   setLastSimRequest,
+  setSpeedMultiplier,
 } from "@/app/store/slices/SimulationSlice";
 import groundTruthReducer, {
   setOverlayEnabled,
@@ -27,7 +28,7 @@ vi.mock("@/app/dev/devSettingsStore", () => ({
 // are deterministic: timestamps[i] = T0 + i * HOUR_MS.
 const HOUR_MS = 3_600_000;
 const T0 = 1_750_000_000_000;
-const N = 9_000; // keyframes in the buffer (> LOOKAHEAD_KEYFRAMES = 4000)
+const N = 9_000;
 
 function chunkPayload(n: number, startMs: number) {
   const timestamps = new Float64Array(n);
@@ -176,7 +177,7 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
 
   it("refetches when playback outruns coverage (the clip-freeze fix)", async () => {
     const store = makeStore();
-    await setupCoveredAt(store, 0); // coverage ends at timestamps[0 + 4000]
+    await setupCoveredAt(store, 0);
 
     store.dispatch(setCurrentTimeStepIndex(4_500));
     await flush();
@@ -189,7 +190,35 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     );
   });
 
-  it("rate-limits playback-driven attempts to one per 3 seconds", async () => {
+  it.each([1, -1])(
+    "covers successive exact windows at 16x in direction %i",
+    async (direction) => {
+      const store = makeStore();
+      const start = direction > 0 ? 0 : N - 1;
+      await setupCoveredAt(store, start);
+      const change = direction > 0 ? "increase" : "decrease";
+      for (let n = 0; n < (direction > 0 ? 4 : 5); n++) {
+        store.dispatch(setSpeedMultiplier(change));
+      }
+      await flush();
+      for (let tick = 1; tick <= 30; tick++) {
+        nowMs += 250;
+        const idx = start + direction * tick * 240;
+        const coverage = store.getState().groundTruth.coveredByBody.MARS;
+        expect(coverage.fromMs).toBeLessThanOrEqual(T0 + idx * HOUR_MS);
+        expect(coverage.toMs).toBeGreaterThanOrEqual(T0 + idx * HOUR_MS);
+        store.dispatch(setCurrentTimeStepIndex(idx));
+        await flush();
+      }
+      expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(11);
+      for (const [, req] of fetchMock.mock.calls)
+        expect(JSON.parse(req.body).referenceEpochs.length).toBeLessThanOrEqual(
+          2000,
+        );
+    },
+  );
+
+  it("rate-limits playback-driven attempts to one per 3 seconds at normal speed", async () => {
     const store = makeStore();
     await setupCoveredAt(store, 0);
 
@@ -197,8 +226,7 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // Still exhausted (coverage now ends at 8500; ask past it), but inside
-    // the throttle window: no new attempt.
+    // At the coverage edge but inside the throttle window.
     store.dispatch(setCurrentTimeStepIndex(5_500));
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -213,7 +241,7 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
   it("stops fetching once coverage reaches the buffer end", async () => {
     const store = makeStore();
     // Focus with the head deep enough that the initial fetch already covers
-    // through the final keyframe (idx + 4000 clamps at N-1).
+    // through the final keyframe (idx + 1000 clamps at N-1).
     await setupCoveredAt(store, 8_000);
 
     nowMs += 10_000;

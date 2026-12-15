@@ -37,7 +37,7 @@ export function buildTour(
       target: "scrubber",
       placement: "above",
       eyebrow: "Travel through time",
-      copy: "Drag along the timeline to change the date. Select a numbered marker to explore events near that date.",
+      copy: "Drag along the timeline to change the date. If you see a numbered marker, select it to explore nearby events.",
     },
   ];
   if (planet) {
@@ -46,7 +46,9 @@ export function buildTour(
       target: `body-${key}`,
       placement: "below",
       eyebrow: `Follow ${planet}`,
-      copy: `Select ${planet} to follow it with the camera. Look for the shape of its orbit in the panel on the right.`,
+      copy: names.has("SUN")
+        ? `Select ${planet} to follow it with the camera. Look for the shape of its orbit in the panel on the right.`
+        : `Select ${planet} to follow it with the camera. Include the Sun in Sim setup to see the shape of its orbit.`,
     });
   }
   if (canCycle) {

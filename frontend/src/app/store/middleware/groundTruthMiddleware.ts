@@ -7,6 +7,7 @@ import {
   setCurrentTimeStepIndex,
   setLastSimRequest,
   togglePause,
+  setSpeedMultiplier,
   loadSimulation,
 } from "@/app/store/slices/SimulationSlice";
 import {
@@ -20,13 +21,30 @@ import { fetchGroundTruth } from "@/app/store/middleware/fetchGroundTruth";
 import { buildTrueTrack, computeTrueTrackRequest } from "@/app/store/trueTrack";
 import { getDevSettings } from "@/app/dev/devSettingsStore";
 import { FRAME_CODE } from "@/app/constants/SimParams";
+import SimConstants from "@/app/constants/SimConstants";
 
-// Keyframes of lookahead beyond the playback head when sizing the fetch window,
-// so coverage stays ahead of playback between chunk arrivals.
-const LOOKAHEAD_KEYFRAMES = 1000;
-// Bound the exact snapshot window per active-body fetch. Larger histories
-// are clipped instead of sparsely sampled; numeric readouts never interpolate.
+// Allocate more of the exact-sample budget in the direction of travel at
+// high speeds. Leave at least 299 samples on the other side for the trail
+// or a direction change. At 16x we consume 960 samples per second.
 const TARGET_ANCHORS = 2000;
+const MAX_SAMPLES_PER_INTERVAL = 720;
+function leadSamples(speed: number) {
+  // Playback advances at most 720 samples per throttle interval. Reserve
+  // another 180 for scheduling and 0.8 seconds for a response.
+  const lead =
+    MAX_SAMPLES_PER_INTERVAL +
+    180 +
+    Math.ceil(Math.abs(speed) * SimConstants.FPS * 0.8);
+  return Math.min(1700, Math.max(1000, lead));
+}
+
+function refreshInterval(speed: number) {
+  // Keep the normal 3s throttle at 1x through 4x. Even at top speed,
+  // allow at most one playback-driven request per 750 ms.
+  const interval =
+    (MAX_SAMPLES_PER_INTERVAL * 1000) / (Math.abs(speed) * SimConstants.FPS);
+  return Math.max(750, Math.min(3000, interval));
+}
 
 // One fetch in flight at a time. Cleared when the thunk settles, so a failed or
 // superseded fetch is retried on the next trigger. Module-level is safe: single store.
@@ -38,7 +56,6 @@ let fetchGeneration = 0;
 // never advances against a dead backend and an unthrottled per-frame trigger
 // would refire once per round-trip. Chunk- and focus-driven triggers are not
 // throttled (they are already bounded by their own cadence).
-const PLAYBACK_FETCH_MIN_INTERVAL_MS = 3000;
 let lastPlaybackFetchAttemptMs = 0;
 let trailingRefresh: ReturnType<typeof setTimeout> | undefined;
 
@@ -94,13 +111,16 @@ function maybeFetch(store: Store, immediate: boolean): void {
   if (!immediate && fetchInFlight) return;
   if (!activeBody || !predicted || !lastRequest) return;
 
-  const idx = state.simulation.timeState.currentTimeStepIndex;
-  const trailLength = getDevSettings().trailLength;
+  const { currentTimeStepIndex: idx, speedMultiplier } =
+    state.simulation.timeState;
+  const lead = leadSamples(speedMultiplier);
+  const reverse = speedMultiplier < 0;
+  const trailLength = Math.max(1, getDevSettings().trailLength);
   const req = computeTrueTrackRequest(
     predicted,
     idx,
-    trailLength,
-    LOOKAHEAD_KEYFRAMES,
+    reverse ? Math.max(trailLength, lead) : trailLength,
+    reverse ? TARGET_ANCHORS - 1 - lead : lead,
     TARGET_ANCHORS,
   );
   if (!req) return;
@@ -145,9 +165,18 @@ function needsPlaybackCoverage(store: Store): boolean {
       Math.floor(state.simulation.timeState.currentTimeStepIndex),
     ),
   );
-  const hi = Math.min(buffer.totalTimesteps - 1, idx + LOOKAHEAD_KEYFRAMES / 4);
+  const speed = state.simulation.timeState.speedMultiplier;
+  const margin = Math.max(
+    250,
+    Math.ceil(Math.abs(speed) * SimConstants.FPS * 0.75),
+  );
+  const lo = speed < 0 ? Math.max(0, idx - margin) : idx;
+  const hi = Math.min(
+    buffer.totalTimesteps - 1,
+    idx + (speed < 0 ? 1 : margin),
+  );
   const times = buffer.referenceEpochs ?? buffer.timestamps;
-  return !cov || times[idx] < cov.fromMs || times[hi] > cov.toMs;
+  return !cov || times[lo] < cov.fromMs || times[hi] > cov.toMs;
 }
 
 // A trailing check also runs while paused. It reads the latest desired window,
@@ -156,7 +185,8 @@ function scheduleTrailingRefresh(store: Store): void {
   if (trailingRefresh !== undefined || !needsPlaybackCoverage(store)) return;
   const delay = Math.max(
     0,
-    PLAYBACK_FETCH_MIN_INTERVAL_MS - (Date.now() - lastPlaybackFetchAttemptMs),
+    refreshInterval(store.getState().simulation.timeState.speedMultiplier) -
+      (Date.now() - lastPlaybackFetchAttemptMs),
   );
   trailingRefresh = setTimeout(() => {
     trailingRefresh = undefined;
@@ -215,14 +245,22 @@ export const groundTruthMiddleware: Middleware =
     // is a few O(1) reads; maybeFetch re-verifies coverage and the
     // in-flight guard.
     if (
-      (setCurrentTimeStepIndex.match(action) || togglePause.match(action)) &&
+      (setCurrentTimeStepIndex.match(action) ||
+        setSpeedMultiplier.match(action) ||
+        togglePause.match(action)) &&
       needsPlaybackCoverage(typedStore)
     ) {
       const now = Date.now();
       if (
         !fetchInFlight &&
-        now - lastPlaybackFetchAttemptMs >= PLAYBACK_FETCH_MIN_INTERVAL_MS
+        now - lastPlaybackFetchAttemptMs >=
+          refreshInterval(
+            typedStore.getState().simulation.timeState.speedMultiplier,
+          )
       ) {
+        // A faster rate can make a previously scheduled timer obsolete.
+        if (trailingRefresh !== undefined) clearTimeout(trailingRefresh);
+        trailingRefresh = undefined;
         lastPlaybackFetchAttemptMs = now;
         maybeFetch(typedStore, false);
       } else {

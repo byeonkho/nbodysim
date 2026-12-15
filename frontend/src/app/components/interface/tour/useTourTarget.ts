@@ -58,6 +58,8 @@ export function useTourTarget(target: string | null): TargetRect | null {
         measure();
         ro = new ResizeObserver(measure);
         ro.observe(el);
+        // Expanding the dock moves the Build button without resizing it.
+        if (el.parentElement) ro.observe(el.parentElement);
         window.addEventListener("resize", measure);
         return;
       }

@@ -22,6 +22,7 @@ import {
   selectShowGrid,
   selectShowOrbitPaths,
   selectShowPlanetInfoOverlay,
+  selectHasReceivedFirstChunk,
   selectShowTrails,
   selectSimulationScale,
   setIsBodyActive,
@@ -49,7 +50,8 @@ const Scene = ({ onGraphicsChange, bounds }: {
   onGraphicsChange: (available: boolean) => void;
   bounds: SceneBounds | null;
 }) => {
-  const showPlanetInfoOverlay = useSelector(selectShowPlanetInfoOverlay);
+  const ready = useSelector(selectHasReceivedFirstChunk);
+  const showPlanetInfoOverlay = useSelector(selectShowPlanetInfoOverlay) && ready;
   const driftOverlayEnabled = useSelector(selectOverlayEnabled);
   const dispatch = useDispatch();
   const celestialBodyPropertiesList = useSelector(

@@ -9,7 +9,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 3 | High | Playback controls, frames and accuracy language | Verified locally |
 | 4 | High | Scene and mobile legibility | Verified locally, physical phone pending |
 | 5 | Medium | Guided exploration | Verified locally |
-| 6 | High | Cross-feature regression and consistency | In progress |
+| 6 | High | Cross-feature regression and consistency | Verified locally |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -131,3 +131,12 @@ The combined review of phases 1–5 at `2bd61c1` found seven issues in existing 
 7. Count a solar closest approach and the corresponding perihelion once. The default clip had 30 duplicates and NEOs had 20.
 
 **Acceptance.** Repeat the failing scenarios with browser or automated regression checks. Preserve fractional seeks, exact snapshot comparisons, offline preset playback and live buffering. Check desktop and mobile screenshots and record remaining limits.
+
+### Phase 6 results
+
+- The [replacement-run check](../frontend/e2e/journeys/cross-feature.spec.ts) switches from the default clip to Mars and Jupiter without the Sun. It delays the first live chunk and selects reverse. Both layouts clear old distances, pause at the first sample and explain why the orbit is unavailable. Replay gives the same guidance. [Readout tests](../frontend/src/app/utils/bodyReadout.test.ts) check that Earth-relative measurements still work when the Sun is absent.
+- The [Drift checks](../frontend/src/app/store/middleware/groundTruthMiddleware.test.ts) advance through successive windows at 16× in either direction. Each request still covers at most 2,000 exact samples. In local Chromium, sampling Earth’s readout every 260 ms gave distances in 25 of 25 observations forward and 25 of 25 in reverse, compared with 10 of 25 in the original forward run. The samples include the stop at each end. A slow response can still leave a gap. The panel says “Waiting for reference…” until a matching sample arrives.
+- The [desktop tour](../frontend/e2e/journeys/guided-exploration.spec.ts) yields to the event picker and resumes the same step after Escape or selection. On [mobile](../frontend/e2e/journeys/mobile-build-step-tap.spec.ts), the Build spotlight follows the expanding dock. The 640 × 360 check verifies the card stays in view and the highlighted button opens the builder.
+- The [event scanner](../frontend/src/app/utils/notableEventStreamScanner.ts) reports each solar minimum once, including [across chunk boundaries](../frontend/src/app/utils/notableEventStreamScanner.test.ts). Rescanning all bundled clips found zero matching perihelion and closest-approach duplicates. Default fell from 272 to 242 events and NEOs from 120 to 100. Inner system has 10, Gas giants + moons has 400 and Full system has 112.
+
+Local verification passed the production build, lint, TypeScript, 488 frontend tests and all 47 applicable Chromium and WebKit journeys with two workers. The suite skipped 21 viewport combinations by design. Screenshots confirmed that the picker is unobstructed, the mobile inspector clears the dock and the Build button stays highlighted in portrait and short landscape. Physical phone gestures and real cutout clearance remain unverified.

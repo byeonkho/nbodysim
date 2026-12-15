@@ -5,9 +5,9 @@ import { X } from "lucide-react";
 import { Drawer } from "vaul";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { bodyReadout } from "@/app/utils/bodyReadout";
 import type { AppDispatch, RootState } from "@/app/store/Store";
 import {
-  type CelestialBodyProperties,
   type Vector3Simple,
   setIsBodyActive,
   selectActiveBodyName,
@@ -67,26 +67,14 @@ export function MobileBodySheet({
   const displayFrame = useSelector(selectDisplayFrame);
   const drift = useSelector(selectOverlayEnabled);
 
-  // Name derivation mirrors BodyCard: range/speed are measured against the
-  // state-vector reference (Moon -> Earth always; geo -> Earth; else the
-  // orbiting body), while a/e/i are always against the orbiting body.
   const upperName = activeName?.trim().toUpperCase() ?? "";
-  const activeProps = propsList?.find(
-    (p: CelestialBodyProperties) => p.name?.trim().toUpperCase() === upperName,
-  );
-  const orbitingNameUpper =
-    activeProps?.orbitingBody?.trim().toUpperCase() ?? "";
-  const stateVectorRefNameUpper =
-    upperName === "MOON"
-      ? "EARTH"
-      : displayFrame === "geo"
-        ? "EARTH"
-        : orbitingNameUpper;
-  const orbitingProps = propsList?.find(
-    (p: CelestialBodyProperties) =>
-      p.name?.trim().toUpperCase() === orbitingNameUpper,
-  );
-  const orbitalMu = activeProps?.orbitalMu ?? orbitingProps?.mu;
+  const {
+    activeProps,
+    orbitingNameUpper,
+    stateVectorRefNameUpper,
+    orbitalMu,
+    guidance,
+  } = bodyReadout(propsList, upperName, displayFrame);
 
   const rangeRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -242,31 +230,38 @@ export function MobileBodySheet({
             </Drawer.Close>
           </div>
           <div className="min-h-0 overflow-y-auto overscroll-contain">
+            {guidance && <p className="mt-2 text-sm text-dim">{guidance}</p>}
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
-              <dt className="text-dim">
-                Range
-                {stateVectorRefNameUpper &&
-                  ` to ${toTitleCase(stateVectorRefNameUpper)}`}
-              </dt>
-              <dd className="text-hi">
-                <span ref={rangeRef} className="tabular font-mono" />
-              </dd>
-              <dt className="text-dim">Speed</dt>
-              <dd className="text-hi">
-                <span ref={speedRef} className="tabular font-mono" />
-              </dd>
-              <dt className="text-dim">Orbit size</dt>
-              <dd className="text-hi">
-                <span ref={aRef} className="tabular font-mono" />
-              </dd>
-              <dt className="text-dim">Roundness</dt>
-              <dd className="text-hi">
-                <span ref={eRef} className="tabular font-mono" />
-              </dd>
-              <dt className="text-dim">Tilt</dt>
-              <dd className="text-hi">
-                <span ref={iRef} className="tabular font-mono" />
-              </dd>
+              {stateVectorRefNameUpper && (
+                <>
+                  <dt className="text-dim">
+                    Range to {toTitleCase(stateVectorRefNameUpper)}
+                  </dt>
+                  <dd className="text-hi">
+                    <span ref={rangeRef} className="tabular font-mono" />
+                  </dd>
+                  <dt className="text-dim">Speed</dt>
+                  <dd className="text-hi">
+                    <span ref={speedRef} className="tabular font-mono" />
+                  </dd>
+                </>
+              )}
+              {(orbitalMu ?? 0) > 0 && (
+                <>
+                  <dt className="text-dim">Orbit size</dt>
+                  <dd className="text-hi">
+                    <span ref={aRef} className="tabular font-mono" />
+                  </dd>
+                  <dt className="text-dim">Roundness</dt>
+                  <dd className="text-hi">
+                    <span ref={eRef} className="tabular font-mono" />
+                  </dd>
+                  <dt className="text-dim">Tilt</dt>
+                  <dd className="text-hi">
+                    <span ref={iRef} className="tabular font-mono" />
+                  </dd>
+                </>
+              )}
               <dt className="flex items-center gap-1 text-dim">
                 System energy drift
                 <InfoTooltip label="What is system energy drift?">

@@ -10,7 +10,7 @@ import {
   showStep,
 } from "@/app/store/slices/TourSlice";
 import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
-import { selectInfoPanelCollapsed } from "@/app/store/slices/UISlice";
+import { selectEventPickerOpen, selectInfoPanelCollapsed } from "@/app/store/slices/UISlice";
 import {
   selectActiveBodyName,
   selectCanCycleFrame,
@@ -46,6 +46,7 @@ function Walkthrough({
   const activeName = useSelector(selectActiveBodyName);
   const active = useSelector(selectIsBodyActive);
   const drift = useSelector(selectOverlayEnabled);
+  const picking = useSelector(selectEventPickerOpen);
   const collapsed = useSelector(selectInfoPanelCollapsed);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
@@ -115,6 +116,7 @@ function Walkthrough({
   }, [step.id]);
 
   useEffect(() => {
+    if (picking) return;
     const onKey = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
@@ -138,6 +140,8 @@ function Walkthrough({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  if (picking) return null;
 
   const pad = 6;
   const width = 360;

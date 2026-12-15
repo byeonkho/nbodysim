@@ -163,3 +163,39 @@ journey(
   },
   { viewports: ["desktop"] },
 );
+
+journey(
+  "Timeline lesson resumes after dismissing or choosing a grouped event",
+  async (j) => {
+    const { page } = j;
+    const { tour, button, action, spotlight } = controls(j);
+    await j.goto("/");
+    await action("Take the tour");
+    const bar = page.getByTestId("desktop-scrubber");
+    await spotlight(bar);
+    await button("Pause").click();
+    const start = await page.evaluate(() => window.__playback!()!.index);
+    const group = bar.getByRole("button", { name: /^\d+ events/ }).nth(6);
+    const picker = page.getByRole("dialog", { name: "Choose an event" });
+    await group.click();
+    await expect(picker).toBeVisible();
+    await expect(tour).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(tour).toContainText("Travel through time");
+    await group.click();
+    await expect(picker).toBeVisible();
+    await expect(tour).toBeHidden();
+    await j.screenshot("tour-picker");
+    await picker
+      .getByRole("button", { name: /Snapshot/ })
+      .last()
+      .click();
+    await expect(tour).toContainText("Travel through time");
+    await spotlight(bar);
+    const end = await page.evaluate(() => window.__playback!()!.index);
+    expect(end).not.toBe(start);
+    await j.expectCanvasPainted();
+    j.expectNoRequest("POST", /\/api\/simulation\//);
+  },
+  { viewports: ["desktop"] },
+);

@@ -45,6 +45,13 @@ describe("desktop tour targets", () => {
     ]);
   });
 
+  it("explains how to see a planet’s orbit when the Sun is absent", () => {
+    const tour = buildTour([{ name: "Mars" }, { name: "Jupiter" }], false);
+    expect(tour.steps.find((s) => s.id === "body")?.copy).toContain(
+      "Include the Sun",
+    );
+  });
+
   it("omits inaccessible menus and unavailable comparisons", () => {
     const tour = buildTour(
       [{ name: "Sun" }, { name: "Moon" }, { name: "Pluto" }, {}],

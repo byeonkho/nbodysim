@@ -163,7 +163,16 @@ export class NotableEventStreamScanner {
       if (a !== this.primaryIndex && (!parent || !names.includes(parent))) {
         this.solarBodies.push(a);
       }
+    }
+    for (let a = 0; a < bodyNames.length; a++) {
       for (let b = a + 1; b < bodyNames.length; b++) {
+        // A strict minimum for a solar pair already emits a perihelion.
+        // Exclude that pair at setup, before late confirmations or eviction.
+        if (
+          (a === this.primaryIndex && this.solarBodies.includes(b)) ||
+          (b === this.primaryIndex && this.solarBodies.includes(a))
+        )
+          continue;
         this.pairStates.push({
           a,
           b,
@@ -172,7 +181,7 @@ export class NotableEventStreamScanner {
           trend: 0,
           leftPeak: null,
           pending: null,
-          siblings: parent !== undefined && parent === parents[b],
+          siblings: parents[a] !== undefined && parents[a] === parents[b],
           lastReport: null,
         });
       }
