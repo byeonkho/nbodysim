@@ -89,14 +89,20 @@ journey(
     const sunLoaded = j.page.waitForResponse((r) => r.url().includes("sun_texture") && r.ok());
     await j.page.evaluate(() => window.dispatchEvent(new Event("online")));
     await sunLoaded;
-    // The default view centers the Sun. Its textured surface varies in color
-    // even in this tiny patch, while either fallback material is uniform.
+    // The Sun starts centered in the visible scene. On phones the rail and
+    // dock are different heights. Sample between them in WebGL coordinates
+    // (bottom origin). A restored texture varies even in this tiny patch.
     await expect.poll(() => j.page.evaluate(() => {
-      const gl = document.querySelector("canvas")?.getContext("webgl2");
-      if (!gl) return 0;
+      const canvas = document.querySelector("canvas");
+      const gl = canvas?.getContext("webgl2");
+      if (!canvas || !gl) return 0;
+      const rect = canvas.getBoundingClientRect();
+      const top = document.querySelector(".mobile-rail")?.getBoundingClientRect().bottom ?? rect.top;
+      const bottom = document.querySelector(".mobile-dock")?.getBoundingClientRect().top ?? rect.bottom;
+      const y = (rect.bottom - (top + bottom) / 2) / rect.height;
       const pixels = new Uint8Array(8 * 8 * 4);
       gl.readPixels(Math.floor(gl.drawingBufferWidth / 2) - 4,
-        Math.floor(gl.drawingBufferHeight / 2) - 4, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        Math.floor(gl.drawingBufferHeight * y) - 4, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       const colors = new Set<number>();
       for (let i = 0; i < pixels.length; i += 4) {
         if (pixels[i] > pixels[i + 2]) colors.add(pixels[i + 1]);

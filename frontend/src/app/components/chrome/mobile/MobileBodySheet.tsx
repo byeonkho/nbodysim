@@ -54,7 +54,11 @@ function formatDegrees(deg: number): string {
   return `${deg.toFixed(2)}°`;
 }
 
-export function MobileBodySheet() {
+export function MobileBodySheet({
+  sheetRef,
+}: {
+  sheetRef: React.Ref<HTMLDivElement>;
+}) {
   const dispatch = useDispatch<AppDispatch>();
   const store = useStore<RootState>();
   const isBodyActive = useSelector(selectIsBodyActive);
@@ -220,34 +224,25 @@ export function MobileBodySheet() {
     >
       <Drawer.Portal>
         <Drawer.Content
+          ref={sheetRef}
+          style={{ bottom: MOBILE_DOCK_CLEARANCE }}
           aria-describedby={undefined}
-          className="glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-30 max-h-[85dvh] overflow-y-auto overscroll-contain text-text"
+          className="glass-dock pointer-events-auto mobile-details fixed z-30 flex flex-col overflow-hidden text-text"
         >
-          <Drawer.Handle className="my-3" />
-          {/* The bottom pad clears the persistent transport bar (control sheet,
-              z-40) so inspecting a body never hides transport, plus the device
-              safe area below it. The clearance is the shared dock-height
-              contract; the env term inside it grows with the home indicator.
-              Sides clear the landscape safe areas. */}
-          <div
-            style={{
-              paddingLeft: "calc(env(safe-area-inset-left, 0px) + 1.25rem)",
-              paddingRight: "calc(env(safe-area-inset-right, 0px) + 1.25rem)",
-              paddingBottom: MOBILE_DOCK_CLEARANCE,
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <Drawer.Title className="text-hi text-lg font-medium">
-                {activeName}
-              </Drawer.Title>
-              <Drawer.Close
-                aria-label="Close body details"
-                className="text-dim hover:text-hi -my-2 -mr-2 grid size-11 place-items-center"
-              >
-                <X size={18} aria-hidden />
-              </Drawer.Close>
-            </div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <Drawer.Handle className="my-2 shrink-0" />
+          <div className="flex shrink-0 items-center justify-between">
+            <Drawer.Title className="text-hi text-lg font-medium">
+              {activeName}
+            </Drawer.Title>
+            <Drawer.Close
+              aria-label="Close body details"
+              className="text-dim hover:text-hi -my-2 -mr-2 grid size-11 place-items-center"
+            >
+              <X size={18} aria-hidden />
+            </Drawer.Close>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
               <dt className="text-dim">
                 Range
                 {stateVectorRefNameUpper &&

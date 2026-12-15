@@ -44,7 +44,7 @@ export const FPS_COPY =
 // ── Timeline ──────────────────────────────────────────────────────────
 
 export const TIMELINE_STEPS_COPY =
-  "The whole stretch of time the simulation has worked out, divided into evenly spaced moments you can jump between. Click or drag anywhere on the bar to leap to that moment.";
+  "The whole stretch of time the simulation has worked out, divided into evenly spaced moments you can jump between. Click or drag the bar to jump to a moment. A dot marks one event. A number opens a list of nearby events.";
 
 export const TPLUS_COPY =
   "How much time has passed inside the simulation since its start, counted in days. The start itself is a fixed reference moment astronomers use, at the very beginning of the year 2000.";

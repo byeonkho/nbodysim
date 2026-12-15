@@ -7,7 +7,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 1 | Critical | Moon stability and orbital readouts | Verified locally |
 | 2 | Critical | Event processing and playback continuity | Verified locally |
 | 3 | High | Playback controls, frames and accuracy language | Verified locally |
-| 4 | High | Scene and mobile legibility | Planned |
+| 4 | High | Scene and mobile legibility | Verified locally, physical phone pending |
 | 5 | Medium | Guided exploration | Planned |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
@@ -91,6 +91,16 @@ Local verification passed 473 frontend tests, the production build, lint, TypeSc
 - Keep the selected body visible above the detail sheet. Reduce the space occupied by controls in landscape. Make dense event markers easier to distinguish and select.
 
 **Acceptance.** Inspect default and full-system screenshots in portrait, landscape and desktop layouts. Verify selection, seeking, marker targeting and safe-area clearance on a touch device.
+
+### Phase 4 results
+
+- [Label placement](../frontend/src/app/utils/labelLayout.ts) tries nearby positions before hiding a crowded label. Hover, Earth and Moon get priority. [Tests](../frontend/src/app/utils/labelLayout.test.ts) cover coincident centers and labels returning after a change in view.
+- The mobile rail displays each body’s name. The UTC day stays visible during seeking. The camera centers the selected body in the space left by the inspector. On short landscape screens the inspector moves beside the scene and the collapsed dock shrinks from 156 to 92 CSS pixels before safe-area padding.
+- A single dot seeks immediately. A numbered group opens a list of individual events. The [marker tests](../frontend/src/app/utils/markerLayout.test.ts) cover target spacing at both endpoints and preservation of fractional positions. Marker choices and event messages share the playback clock’s saved UTC date.
+
+The [browser checks](../frontend/e2e/journeys/legibility.spec.ts) cover the default and full presets, individual and grouped events, and rotation while tracking Earth and Charon. They use Chromium and touch-enabled WebKit, including 390 × 844, 844 × 390, 360 × 640 and 640 × 360 viewports. The rotation check simulates safe-area insets. A physical phone check remains open for drag gestures, edge taps and rotation with a real cutout.
+
+Local verification passed 478 frontend tests, the production build, lint, TypeScript and all 41 applicable browser journeys. The suite skipped 17 viewport combinations by design.
 
 ## Phase 5. Guided exploration
 

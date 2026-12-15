@@ -31,7 +31,7 @@ const AnimationController = () => {
     if (nextIndex !== currentIndex) {
       dispatch(setCurrentTimeStepIndex(nextIndex));
     }
-  });
+  }, -0.4);
 
   return null;
 };

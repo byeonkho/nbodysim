@@ -45,7 +45,7 @@ function pairChunk(
   };
 }
 
-function refinedFlybyChunk(): ScannerChunkPayload {
+function refinedFlybyChunk(closest = 5.4): ScannerChunkPayload {
   const timestepCount = 12;
   const positions = new Float64Array(timestepCount * 2 * 6);
   const timestamps = new Float64Array(timestepCount);
@@ -53,7 +53,7 @@ function refinedFlybyChunk(): ScannerChunkPayload {
   for (let t = 0; t < timestepCount; t++) {
     timestamps[t] = t * DAY_MS;
     const base = t * 12 + 6;
-    const x = t < 11 ? (t - 5.4) * 1e9 : 4e9;
+    const x = t < 11 ? (t - closest) * 1e9 : 4e9;
     positions[base] = x;
     positions[base + 1] = 1e8;
     positions[base + 3] = t < 11 ? 1e9 / dtSeconds : -0.6e9 / dtSeconds;
@@ -223,4 +223,19 @@ it("spaces repeated sibling approaches across chunks and keeps a stronger warnin
   expect(cycle(40, 20)).toHaveLength(1);
   scanner.pruneBefore(44);
   expect(cycle(45, 20)).toHaveLength(1);
+});
+
+it("uses the same UTC day as playback when the nearest sample is tomorrow", () => {
+  for (const names of [
+    ["A", "B"],
+    ["Sun", "Mercury"],
+  ]) {
+    const chunk = refinedFlybyChunk(5.75);
+    chunk.bodyNames = names;
+    const events = new NotableEventStreamScanner().consume(chunk, 0);
+    const flyby = events.find(
+      (event) => event.timeIndex > 5.5 && event.timeIndex < 6,
+    );
+    expect(flyby?.message).toContain("1970-01-06");
+  }
 });

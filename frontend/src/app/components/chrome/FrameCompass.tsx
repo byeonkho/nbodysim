@@ -33,7 +33,7 @@ export function FrameCompass() {
   return (
     <div
       data-tour="frame-compass"
-      className="pointer-events-auto absolute top-[96px] left-6 w-24"
+      className="pointer-events-auto absolute top-[148px] left-6 w-24"
     >
       <span className="absolute top-1.5 right-1.5 z-10">
         <InfoTooltip label="What is the frame?" placement="below">

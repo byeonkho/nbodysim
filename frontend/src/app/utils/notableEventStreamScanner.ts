@@ -27,7 +27,10 @@ interface PendingApproach {
   timeIndex: number;
   magnitude: number;
   bodies: [string, string];
+  // The repeat filter uses the nearest sample. Display dates use the last
+  // saved sample at or before the fractional seek, matching the playback clock.
   timestamp: number;
+  snapshotTime: number;
 }
 
 interface PairTrendState {
@@ -270,10 +273,7 @@ export class NotableEventStreamScanner {
             : null;
       if (kind === null) continue;
       const refined = this.refineSunExtremum(bodyIndex, kind);
-      const isoDate = getTimestampAsIsoString(
-        window,
-        Math.round(refined.localIndex),
-      );
+      const isoDate = getTimestampAsIsoString(window, refined.localIndex);
       events.push({
         type: kind,
         timeIndex: window.bufferStartTimestep + refined.localIndex,
@@ -357,6 +357,7 @@ export class NotableEventStreamScanner {
         magnitude: refined.distance,
         bodies,
         timestamp: window.timestamps[Math.round(refined.localIndex)],
+        snapshotTime: window.timestamps[Math.floor(refined.localIndex)],
       };
     } else if (pair.pending !== null && current >= pair.pending.rightPeak) {
       pair.pending.rightPeak = current;
@@ -399,7 +400,7 @@ export class NotableEventStreamScanner {
       magnitude: pending.magnitude,
       message: describeApproach(
         pending.bodies,
-        new Date(pending.timestamp).toISOString(),
+        new Date(pending.snapshotTime).toISOString(),
       ),
     });
   }

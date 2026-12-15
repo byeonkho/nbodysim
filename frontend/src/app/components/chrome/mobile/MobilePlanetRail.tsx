@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch } from "@/app/store/Store";
 import {
@@ -20,11 +20,8 @@ import {
 } from "@/app/constants/BodyVisuals";
 import { MOBILE_INSPECT_TOUR_TARGET } from "@/app/constants/mobileTourSteps";
 
-const accent = "var(--color-accent)";
 // Distance-from-sun rank for every known body, for the canonical rail order.
-const ORDER_INDEX = new Map<BodyKey, number>(
-  BODY_ORDER.map((k, i) => [k, i]),
-);
+const ORDER_INDEX = new Map<BodyKey, number>(BODY_ORDER.map((k, i) => [k, i]));
 
 // A persistent, full-width strip of lit-sphere icons at the top of the mobile
 // chrome: tap a body to inspect it without chasing a moving planet. Pure
@@ -48,6 +45,20 @@ export function MobilePlanetRail() {
       .sort((a, b) => ORDER_INDEX.get(a.key)! - ORDER_INDEX.get(b.key)!);
   }, [bodies]);
 
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rail.current;
+    if (!el || !isBodyActive) return;
+    const observer = new ResizeObserver(() => {
+      el.querySelector('[aria-pressed="true"]')?.scrollIntoView({
+        inline: "nearest",
+        block: "nearest",
+      });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeName, isBodyActive]);
+
   if (items.length === 0) return null;
 
   const activeUpper = isBodyActive
@@ -66,45 +77,40 @@ export function MobilePlanetRail() {
     <nav
       aria-label="Pick a body to inspect"
       data-tour={MOBILE_INSPECT_TOUR_TARGET}
-      className="pointer-events-auto fixed inset-x-0 top-0 z-20 flex items-center gap-2 overflow-x-auto"
+      className="mobile-rail pointer-events-auto fixed inset-x-0 top-0 z-20"
       style={{
-        // Pad in past every edge's safe area: the notch on top, and the
-        // rounded corners / side notch when the phone is held in landscape.
-        paddingTop: "calc(env(safe-area-inset-top, 0px) + 10px)",
-        paddingBottom: 10,
-        paddingLeft: "calc(env(safe-area-inset-left, 0px) + 12px)",
-        paddingRight: "calc(env(safe-area-inset-right, 0px) + 12px)",
         background: "rgba(14,16,24,0.55)",
         backdropFilter: "blur(22px) saturate(150%)",
         WebkitBackdropFilter: "blur(22px) saturate(150%)",
         borderBottom: "1px solid rgba(255,255,255,0.08)",
-        // Center the icons as a group. "safe" falls back to start-alignment when
-        // a sim loads more bodies than fit (moons, Pluto) so the leading icons
-        // are never clipped out of reach; the row just scrolls from the start.
-        justifyContent: "safe center",
       }}
     >
-      {items.map(({ key, name }) => {
-        const isActive = name.trim().toUpperCase() === activeUpper;
-        return (
-          <button
-            key={key}
-            type="button"
-            aria-label={BODY_DISPLAY[key]}
-            aria-pressed={isActive}
-            onClick={() => onTap(name)}
-            className="grid flex-none place-items-center rounded-full transition-transform active:scale-95"
-            style={{
-              width: 30,
-              height: 30,
-              background: bodyGradient(key),
-              boxShadow: isActive
-                ? `0 0 0 2px var(--color-bg), 0 0 0 4px ${accent}`
-                : "0 0 0 1px rgba(255,255,255,0.14)",
-            }}
-          />
-        );
-      })}
+      <div
+        ref={rail}
+        className="flex h-full items-center gap-1 overflow-x-auto px-2"
+        style={{ justifyContent: "safe center" }}
+      >
+        {items.map(({ key, name }) => {
+          const isActive = name.trim().toUpperCase() === activeUpper;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-label={BODY_DISPLAY[key]}
+              aria-pressed={isActive}
+              onClick={() => onTap(name)}
+              className="flex h-11 flex-none items-center gap-2 rounded-xl border border-transparent px-2 text-xs text-text transition-colors aria-pressed:border-accent/40 aria-pressed:bg-accent/15 aria-pressed:text-hi"
+            >
+              <span
+                aria-hidden
+                className="size-5 rounded-full ring-1 ring-white/15"
+                style={{ background: bodyGradient(key) }}
+              />
+              {BODY_DISPLAY[key]}
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

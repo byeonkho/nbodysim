@@ -267,6 +267,7 @@ export function Reticle() {
       <Html style={{ pointerEvents: "none" }}>
         <div className="relative">
           <svg
+            data-testid="focus-reticle"
             width="160"
             height="160"
             style={{ position: "absolute", left: -80, top: -80 }}
@@ -305,6 +306,7 @@ export function Reticle() {
           </svg>
 
           <svg
+            className="hidden xl:block"
             width="320"
             height="120"
             style={{ position: "absolute", left: -290, top: -90, overflow: "visible" }}
@@ -320,7 +322,7 @@ export function Reticle() {
           </svg>
 
           <div
-            className="absolute font-mono"
+            className="absolute hidden font-mono xl:block"
             style={{
               left: -260,
               top: -52,

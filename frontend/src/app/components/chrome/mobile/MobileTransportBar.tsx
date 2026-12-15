@@ -37,24 +37,24 @@ export function MobileTransportBar() {
   };
 
   return (
-    <div className="flex flex-col gap-2.5 px-4 py-2.5">
+    <div className="mobile-transport">
       {/* Scrubber gets its own full-width row so the drag target spans the
           whole bar instead of fighting the transport buttons for space. */}
       <div
         ref={trackRef}
         data-testid="mobile-scrubber"
-        className="relative h-8 w-full cursor-pointer touch-none"
+        className="relative h-8 min-w-0 w-full cursor-pointer touch-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           seek(e.clientX);
         }}
         onPointerMove={(e) => {
-          if (e.buttons & 1) seek(e.clientX);
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX);
         }}
       >
-        <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded bg-white/[0.08]" />
+        <div className="absolute top-[70%] h-1 w-full -translate-y-1/2 rounded bg-white/[0.08]" />
         <div
-          className="absolute top-1/2 h-1 -translate-y-1/2 rounded"
+          className="absolute top-[70%] h-1 -translate-y-1/2 rounded"
           style={{
             width: `${progress * 100}%`,
             background:
@@ -62,20 +62,20 @@ export function MobileTransportBar() {
           }}
         />
         <div
-          className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
+          className="absolute top-[70%] h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
           style={{
             left: `${progress * 100}%`,
             boxShadow:
               "0 0 0 3px rgba(164,168,255,0.45), 0 2px 8px rgba(0,0,0,0.4)",
           }}
         />
-        <ScrubberMarkers />
+        <ScrubberMarkers mobile />
       </div>
       {/* The buttons are centered as their own group so the play button always
           lands dead-center of the bar, independent of the speed readout. The
           speed floats just past the last button (absolute, out of the centering
           flow) so it sits beside the controls without shifting them off-center. */}
-      <div className="flex items-center justify-center">
+      <div className="flex shrink-0 items-center justify-center">
         <div className="relative flex items-center gap-3">
           <button
             aria-label="slow down"

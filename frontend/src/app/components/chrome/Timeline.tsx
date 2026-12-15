@@ -265,12 +265,12 @@ function Scrubber() {
     seek(e.clientX);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.buttons & 1) seek(e.clientX);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX);
   };
 
   return (
     <div className="flex-1 px-2">
-      <div className="mb-1.5 flex justify-between">
+      <div className="mb-3 flex justify-between">
         <span className="eyebrow inline-flex items-center gap-1">
           TIMELINE · {total} STEPS
           <InfoTooltip label="What is the timeline?">
