@@ -39,7 +39,7 @@ export const MobileTourCard = forwardRef<HTMLDivElement, MobileTourCardProps>(
         <p className="text-hi text-sm leading-[1.55]">{copy}</p>
 
         <div className="mt-4 flex items-center justify-between">
-          <span className="flex gap-1.5" aria-hidden="true">
+          <span className="tour-progress flex gap-1.5" aria-hidden="true">
             {Array.from({ length: total }).map((_, i) => (
               <i
                 key={i}

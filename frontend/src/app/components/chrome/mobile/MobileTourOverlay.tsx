@@ -126,11 +126,8 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
           ? { left, top: spotlight.top + spotlight.height + CARD_MARGIN }
           : { left, bottom: window.innerHeight - spotlight.top + CARD_MARGIN };
   } else if (step.placement === "bottom") {
-    cardWrap = {
-      left: "50%",
-      bottom: MOBILE_DOCK_CLEARANCE,
-      transform: "translateX(-50%)",
-    };
+    // CSS tracks orientation changes even when there is no spotlight.
+    cardWrap = { bottom: MOBILE_DOCK_CLEARANCE };
   } else {
     cardWrap = { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
   }
@@ -164,7 +161,14 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
         />
       )}
 
-      <div className="fixed" style={{ ...cardWrap, pointerEvents: "auto" }}>
+      <div
+        className={
+          !spotlight && step.placement === "bottom"
+            ? "fixed mobile-gesture-lesson"
+            : "fixed"
+        }
+        style={{ ...cardWrap, pointerEvents: "auto" }}
+      >
         <MobileTourCard
           ref={cardRef}
           eyebrow={step.eyebrow}

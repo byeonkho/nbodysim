@@ -100,25 +100,29 @@ describe("buildTrueTrack", () => {
 });
 
 describe("computeTrueTrackRequest", () => {
+  const epoch = Date.UTC(2024, 0, 1);
+  const sampleBuffer = (offsets: number[]) =>
+    predictedWithTimestamps(offsets.map((ms) => epoch + ms));
+
   it("scopes the window to [idx - trail, idx + lookahead] and reads its timestamps", () => {
-    const buf = predictedWithTimestamps([0, 1000, 2000, 3000, 4000]);
+    const buf = sampleBuffer([0, 1000, 2000, 3000, 4000]);
     // idx 2, trail 1, lookahead 1 → lo=1, hi=3 → [1000, 3000].
     const req = computeTrueTrackRequest(buf, 2, 1, 1, /*target*/ 100);
     expect(req).not.toBeNull();
-    expect(req!.fromMs).toBe(1000);
-    expect(req!.toMs).toBe(3000);
+    expect(req!.fromMs).toBe(epoch + 1000);
+    expect(req!.toMs).toBe(epoch + 3000);
   });
 
   it("clamps the window to the buffer bounds", () => {
-    const buf = predictedWithTimestamps([0, 1000, 2000, 3000, 4000]);
+    const buf = sampleBuffer([0, 1000, 2000, 3000, 4000]);
     // Big trail + lookahead → clamps to [0, 4000].
     const req = computeTrueTrackRequest(buf, 0, 999, 999, 100);
-    expect(req!.fromMs).toBe(0);
-    expect(req!.toMs).toBe(4000);
+    expect(req!.fromMs).toBe(epoch);
+    expect(req!.toMs).toBe(epoch + 4000);
   });
 
   it("uses the average keyframe spacing as the cadence floor (no oversampling)", () => {
-    const buf = predictedWithTimestamps([0, 1000, 2000]);
+    const buf = sampleBuffer([0, 1000, 2000]);
     // span 2000ms over 2 intervals → keyframe spacing 1000ms = 1s. A generous
     // target would ask for finer, but cadence floors at the keyframe spacing.
     const req = computeTrueTrackRequest(buf, 1, 1, 1, /*target*/ 1000);
@@ -126,25 +130,26 @@ describe("computeTrueTrackRequest", () => {
   });
 
   it("bounds the window without coarsening snapshot cadence", () => {
-    // 11 keyframes 1000ms apart (span 10000ms). target 5 → span/target = 2000ms,
-    // coarser than the 1000ms keyframe spacing, so cadence = 2000ms = 2s.
-    const buf = predictedWithTimestamps([
+    // Five samples cover the first four seconds at the original spacing.
+    const buf = sampleBuffer([
       0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000,
     ]);
     const req = computeTrueTrackRequest(buf, 0, 0, 10, /*target*/ 5);
     expect(req!.stepSeconds).toBeCloseTo(1, 9);
-    expect(req!.toMs).toBe(4000);
+    expect(req!.toMs).toBe(epoch + 4000);
   });
 
   it("sends every irregular snapshot timestamp unchanged within a bounded window", () => {
-    const buf = predictedWithTimestamps([1000, 2333, 3667, 5000, 6333, 7667]);
+    const buf = sampleBuffer([1000, 2333, 3667, 5000, 6333, 7667]);
     const req = computeTrueTrackRequest(buf, 2.5, 100, 2, 4)!;
-    expect(req.epochsMillis).toEqual([2333, 3667, 5000, 6333]);
+    expect(req.epochsMillis).toEqual(
+      [2333, 3667, 5000, 6333].map((ms) => epoch + ms),
+    );
     expect(req.epochsMillis).toContain(buf.timestamps[Math.floor(2.5)]);
   });
 
-  it("returns null for a buffer with fewer than 2 timesteps", () => {
-    const buf = predictedWithTimestamps([0]);
+  it("requires two timesteps for a legacy cadence request", () => {
+    const buf = sampleBuffer([0]);
     expect(computeTrueTrackRequest(buf, 0, 100, 100, 100)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MOBILE_TOUR_STEPS } from "./mobileTourSteps";
-import { buildTour } from "./tourSteps";
+import { buildTour, tourIndex } from "./tourSteps";
 
 describe("tour welcome copy", () => {
   it("distinguishes instant presets from custom simulations", () => {
@@ -50,6 +50,17 @@ describe("desktop tour targets", () => {
     expect(tour.steps.find((s) => s.id === "body")?.copy).toContain(
       "Include the Sun",
     );
+  });
+
+  it("advances past missing lessons without restarting", () => {
+    const giants = buildTour(
+      [{ name: "Jupiter" }, { name: "Sun" }],
+      false,
+    ).steps;
+    expect(giants[tourIndex(giants, "frame")].id).toBe("drift");
+    const empty = buildTour([{ name: "Sun" }], false).steps;
+    expect(empty[tourIndex(empty, "body")].id).toBe("setup");
+    expect(empty[tourIndex(empty, "drift")].id).toBe("setup");
   });
 
   it("omits inaccessible menus and unavailable comparisons", () => {

@@ -1,6 +1,9 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { REST_URL } from "@/app/utils/backendUrls";
-import { selectActiveReference, setBodyAnchors } from "@/app/store/slices/GroundTruthSlice";
+import {
+  selectActiveReference,
+  setBodyAnchors,
+} from "@/app/store/slices/GroundTruthSlice";
 import { setErrorMessage } from "@/app/store/slices/RequestSlice";
 import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
 import type { components } from "@/app/generated/api";
@@ -31,6 +34,21 @@ interface FetchArgs {
 const GROUND_TRUTH_ERROR_COPY =
   "Could not load the real-world positions. Toggle Drift to try again.";
 
+interface ReferenceFailure {
+  permanent: boolean;
+  retryAt: number;
+}
+
+// Retry-After may contain a delay in seconds or an HTTP date.
+function retryDeadline(value: string | null, now: number): number {
+  if (!value) return 0;
+  const text = value.trim();
+  const time = /^\d+$/.test(text)
+    ? now + Number(text) * 1000
+    : Date.parse(text);
+  return Number.isFinite(time) && time > now ? time : 0;
+}
+
 const latestRequestByBody = new Map<string, string>();
 
 // Fetches the active body's true track for a visible window and REPLACES that
@@ -40,7 +58,7 @@ const latestRequestByBody = new Map<string, string>();
 export const fetchGroundTruth = createAsyncThunk<
   void,
   FetchArgs,
-  { state: RootState; dispatch: AppDispatch }
+  { state: RootState; dispatch: AppDispatch; rejectValue: ReferenceFailure }
 >(
   "groundTruth/fetch",
   async (
@@ -54,7 +72,7 @@ export const fetchGroundTruth = createAsyncThunk<
       subtractSun,
       immediate,
     },
-    { dispatch, requestId, getState },
+    { dispatch, requestId, getState, rejectWithValue },
   ) => {
     // Bind this fetch to the launch that started it. A resubmit bumps the
     // launch epoch (and resets the anchors); if that happened while this was
@@ -65,9 +83,29 @@ export const fetchGroundTruth = createAsyncThunk<
     const ownsRequest = () =>
       isCurrentLaunch(myEpoch) && latestRequestByBody.get(key) === requestId;
 
-    const reportFailure = () => {
-      if (immediate && ownsRequest() && selectActiveReference(getState()) === key)
-        dispatch(setErrorMessage(GROUND_TRUTH_ERROR_COPY));
+    const reportFailure = (response?: Response) => {
+      const status = response?.status ?? 0;
+      const permanent =
+        status >= 400 && status < 500 && status !== 408 && status !== 429;
+      // A proxy can hide Retry-After. Allow a full rate-limit window in that case.
+      const header = response?.headers?.get("Retry-After");
+      const retryAt = retryDeadline(
+        header ?? (status === 429 ? "60" : null),
+        Date.now(),
+      );
+      if (
+        immediate &&
+        ownsRequest() &&
+        selectActiveReference(getState()) === key
+      )
+        dispatch(
+          setErrorMessage(
+            permanent
+              ? GROUND_TRUTH_ERROR_COPY
+              : "Could not load the real-world positions. Retrying automatically.",
+          ),
+        );
+      return rejectWithValue({ permanent, retryAt });
     };
 
     const url =
@@ -85,17 +123,17 @@ export const fetchGroundTruth = createAsyncThunk<
             body: JSON.stringify({ body, frame, referenceEpochs, subtractSun }),
           })
         : await fetch(url, { method: "GET" });
-      if (!ownsRequest()) return;
+      // Even a superseded request can carry an endpoint-wide cooldown.
       if (!response.ok) {
         console.warn(`ground-truth fetch failed: HTTP ${response.status}`);
-        reportFailure();
-        return;
+        return reportFailure(response);
       }
+      if (!ownsRequest()) return;
       data = await response.json();
     } catch (err) {
       // Network-level failure (offline, reset). The simulation carries on.
       console.warn("ground-truth fetch failed:", err);
-      reportFailure();
+      if (ownsRequest()) return reportFailure();
       return;
     }
 

@@ -2,8 +2,22 @@ import { PLANET_KEYS } from "./BodyCatalog";
 import { BODY_DISPLAY } from "./BodyVisuals";
 import { hasReference } from "./referenceBodies";
 
-export type TourStepId =
-  "welcome" | "timeline" | "body" | "frame" | "drift" | "setup";
+const order = [
+  "welcome",
+  "timeline",
+  "body",
+  "frame",
+  "drift",
+  "setup",
+] as const;
+export type TourStepId = (typeof order)[number];
+
+// A new run can remove a lesson while setup is open. Continue at the next
+// usable control. Setup is always the last step.
+export function tourIndex(steps: readonly TourStep[], id: TourStepId) {
+  const position = order.indexOf(id);
+  return steps.findIndex((step) => order.indexOf(step.id) >= position);
+}
 
 export interface TourStep {
   id: TourStepId;

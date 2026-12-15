@@ -168,7 +168,23 @@ body {
   padding: 0 calc(var(--safe-right) + 18px) 12px calc(var(--safe-left) + 18px);
 }
 
+.mobile-gesture-lesson {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 @media (orientation: landscape) and (max-height: 600px) {
+  .mobile-gesture-lesson {
+    left: calc(var(--safe-left) + 12px);
+    transform: none;
+  }
+  .mobile-gesture-lesson [role="dialog"] {
+    width: min(244px, calc(50vw - var(--safe-left) - 24px));
+    padding: 12px;
+  }
+  .mobile-gesture-lesson .tour-progress {
+    display: none;
+  }
   :root {
     --mobile-rail: calc(48px + var(--safe-top));
     --mobile-dock: calc(92px + var(--safe-bottom));

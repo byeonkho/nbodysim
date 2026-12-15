@@ -101,9 +101,13 @@ function Chip({
 }
 
 export function MobileControlSheet({
+  dockRef,
+  buildRef,
   buildFabHidden,
   onBuildClick,
 }: {
+  dockRef: React.Ref<HTMLElement>;
+  buildRef: React.Ref<HTMLButtonElement>;
   /** Hide the build button while another bottom sheet is up. */
   buildFabHidden: boolean;
   onBuildClick: () => void;
@@ -155,6 +159,7 @@ export function MobileControlSheet({
 
   return createPortal(
     <section
+      ref={dockRef}
       aria-label="Playback and view controls"
       className="mobile-dock glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex flex-col text-text"
     >
@@ -164,6 +169,7 @@ export function MobileControlSheet({
       {!buildFabHidden && (
         <button
           type="button"
+          ref={buildRef}
           aria-label="Build simulation"
           data-tour={MOBILE_BUILD_TOUR_TARGET}
           onClick={onBuildClick}

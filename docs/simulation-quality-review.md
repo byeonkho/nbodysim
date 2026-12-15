@@ -10,7 +10,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 4 | High | Scene and mobile legibility | Verified locally, physical phone pending |
 | 5 | Medium | Guided exploration | Verified locally |
 | 6 | High | Cross-feature regression and consistency | Verified locally |
-| 7 | High | Reference reliability and interaction edge cases | In progress |
+| 7 | High | Reference reliability and interaction edge cases | Verified locally |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -154,3 +154,12 @@ The review at `fabf82e` found six remaining issues.
 6. Leave the center of the scene available for gestures during the mobile landscape lesson.
 
 **Acceptance.** Check exact samples at both ends of the reference range, failure recovery, forward and reverse playback, and zero-length directions. Repeat the preset change and verify mobile control clearance and canvas hit testing in portrait and landscape.
+
+### Phase 7 results
+
+- The [reference checks](../frontend/e2e/journeys/reference-limits.spec.ts) start a live run on 1 December 2149. Drift retrieves 125 valid samples in one request. Seeking beyond the cutoff shows “Outside reference dates” and returning restores the comparison without another request. A separate geocentric run shows Earth’s distance with a dash for its undefined angle.
+- The [request tests](../frontend/src/app/store/middleware/groundTruthMiddleware.test.ts) cover both date boundaries, a single remaining snapshot, network failures and server deadlines. The paused 16× rate-limit check in Chromium fell from seven requests in four seconds to one. A hidden `Retry-After` header also yielded one request with the one-minute fallback. Switching bodies or starting a new run preserves the deadline. Permanent failures stop automatic requests for the affected body.
+- At 16× in local Chromium, Earth’s distance appeared in 25 of 25 observations in each direction on the default clip and 25 of 25 moving forward in a live run. These observations include the stops at the ends of the clip. Long reference windows can still take several seconds to load. A live run with weekly steps returned 656 exact samples spanning more than a century.
+- The [interaction checks](../frontend/e2e/journeys/interaction-edges.spec.ts) switch to Gas giants + moons during the frame lesson and continue with Jupiter. They check labels against the expanded dock and Build button in portrait and landscape. During the gesture lesson, the center and upper third of the scene accept input at 568 × 320, 640 × 360 and 844 × 390.
+
+Local verification passed the production build, lint, TypeScript, 497 frontend tests and all 52 applicable Chromium and WebKit journeys with two workers. The suite skipped 26 viewport combinations by design. Screenshots confirmed the restored comparison, resumed tour, mobile label clearance and landscape lesson placement. Physical phone gestures and cutout clearance remain unverified.

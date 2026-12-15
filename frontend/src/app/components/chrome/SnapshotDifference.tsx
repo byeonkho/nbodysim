@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useSelector, useStore } from "react-redux";
 import { Vector3 } from "three";
 import { DRIFT_READOUT_COPY } from "@/app/constants/driftTooltipCopy";
+import { hasReferenceDate } from "@/app/constants/referenceDates";
 import { hasReference } from "@/app/constants/referenceBodies";
 import type { RootState } from "@/app/store/Store";
 import {
@@ -44,6 +45,16 @@ export function SnapshotDifference({ body }: { body: string }) {
       const buffer = simulation.chunkBuffer;
       const index = Math.floor(simulation.timeState.currentTimeStepIndex);
       if (
+        buffer &&
+        index >= 0 &&
+        index < buffer.totalTimesteps &&
+        !hasReferenceDate(buffer.timestamps[index])
+      ) {
+        kmRef.current.textContent = "Outside reference dates";
+        angleRef.current.textContent = "—";
+        return;
+      }
+      if (
         !buffer ||
         index < 0 ||
         index >= buffer.totalTimesteps ||
@@ -60,7 +71,9 @@ export function SnapshotDifference({ body }: { body: string }) {
           simulation.simulationParameters.celestialBodyPropertiesList,
         )
       ) {
-        kmRef.current.textContent = "Waiting for reference…";
+        kmRef.current.textContent = groundTruth.unavailableByBody[body]
+          ? "Toggle Drift to retry"
+          : "Waiting for reference…";
         angleRef.current.textContent = "—";
         return;
       }
@@ -69,7 +82,8 @@ export function SnapshotDifference({ body }: { body: string }) {
         km >= 1e6
           ? `${(km / 1e6).toFixed(2)}M km`
           : `${Math.round(km).toLocaleString("en-US")} km`;
-      angleRef.current.textContent = `${angleDeg.toFixed(2)}°`;
+      angleRef.current.textContent =
+        angleDeg === null ? "—" : `${angleDeg.toFixed(2)}°`;
     };
     tick();
     const timer = window.setInterval(tick, 200);

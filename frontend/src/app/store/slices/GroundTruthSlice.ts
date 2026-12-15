@@ -1,5 +1,9 @@
 import { hasReference } from "@/app/constants/referenceBodies";
-import { createSelector, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import {
+  createSelector,
+  createSlice,
+  type PayloadAction,
+} from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store/Store";
 import type { ChunkBuffer } from "@/app/store/chunkBuffer";
 import type { GroundTruthAnchorLike } from "@/app/store/trueTrack";
@@ -7,6 +11,8 @@ import type { GroundTruthAnchorLike } from "@/app/store/trueTrack";
 export interface GroundTruthState {
   // User toggle for the drift overlay. Persists across resubmits.
   overlayEnabled: boolean;
+  // Pause automatic requests for this body until Drift is re-enabled.
+  unavailableByBody: Record<string, boolean>;
   // Tier 1: sparse true-position anchors per body, keyed by UPPER-CASE name.
   // Only the active body is populated (the overlay renders one body at a time);
   // a prior body's anchors may linger harmlessly until overwritten or reset.
@@ -37,6 +43,7 @@ export interface GroundTruthState {
 
 const initialState: GroundTruthState = {
   overlayEnabled: false,
+  unavailableByBody: {},
   anchorsByBody: {},
   coveredByBody: {},
   trueTrack: null,
@@ -50,8 +57,12 @@ export const groundTruthSlice = createSlice({
   name: "groundTruth",
   initialState,
   reducers: {
+    setReferenceUnavailable: (state, action: PayloadAction<string>) => {
+      state.unavailableByBody[action.payload] = true;
+    },
     setOverlayEnabled: (state, action: PayloadAction<boolean>) => {
       state.overlayEnabled = action.payload;
+      if (action.payload) state.unavailableByBody = {};
     },
 
     // Replaces a single body's anchors with a freshly-fetched window's worth,
@@ -68,6 +79,7 @@ export const groundTruthSlice = createSlice({
       }>,
     ) => {
       const key = action.payload.body.toUpperCase();
+      delete state.unavailableByBody[key];
       state.anchorsByBody[key] = action.payload.anchors;
       state.coveredByBody[key] = {
         fromMs: action.payload.fromMs,
@@ -91,6 +103,7 @@ export const groundTruthSlice = createSlice({
     // Full reset on a new simulation. Preserves overlayEnabled (a user pref,
     // like showTrails survives a resubmit in SimulationSlice).
     resetGroundTruth: (state) => {
+      state.unavailableByBody = {};
       state.anchorsByBody = {};
       state.coveredByBody = {};
       state.trueTrack = null;
@@ -136,6 +149,7 @@ export const groundTruthSlice = createSlice({
 });
 
 export const {
+  setReferenceUnavailable,
   setOverlayEnabled,
   setBodyAnchors,
   setTrueTrack,
@@ -150,7 +164,10 @@ export const selectOverlayEnabled = (state: RootState): boolean =>
   state.groundTruth.overlayEnabled;
 // Normalize the name only when focus changes, outside per-frame coverage checks.
 export const selectActiveReference = createSelector(
-  [selectOverlayEnabled, (state: RootState) => state.simulation.activeBodyState],
+  [
+    selectOverlayEnabled,
+    (state: RootState) => state.simulation.activeBodyState,
+  ],
   (enabled, { isBodyActive, activeBodyName }) =>
     enabled && isBodyActive && activeBodyName && hasReference(activeBodyName)
       ? activeBodyName.toUpperCase()

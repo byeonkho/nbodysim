@@ -1,13 +1,8 @@
-// First and last selectable UTC milliseconds inside the bundled DE440 time span.
-const MIN_EPOCH = "1989-12-27T23:59:03.817";
-const MAX_EPOCH = "2150-01-21T23:58:50.815";
-const MIN_MS = Date.parse(MIN_EPOCH + "Z");
-const MAX_MS = Date.parse(MAX_EPOCH + "Z");
+import { MIN_EPOCH, MAX_EPOCH, hasReferenceDate } from "@/app/constants/referenceDates";
 
 export function isSupportedEpoch(epoch: string): boolean {
   // The picker has no timezone. The API interprets its value as UTC.
-  const ms = Date.parse(epoch + "Z");
-  return ms >= MIN_MS && ms <= MAX_MS;
+  return hasReferenceDate(Date.parse(epoch + "Z"));
 }
 
 export function EpochInput({

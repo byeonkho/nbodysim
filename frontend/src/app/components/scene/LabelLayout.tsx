@@ -120,7 +120,7 @@ export function LabelLayout({
       labels,
       visible,
       focused ? reticle : null,
-      bounds ? undefined : card,
+      bounds ? bounds.buildButton : card,
     );
     for (let i = 0; i < labels.length; i++) labels[i].apply();
   }, -0.1);

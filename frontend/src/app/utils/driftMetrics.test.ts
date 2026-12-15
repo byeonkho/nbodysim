@@ -11,6 +11,14 @@ describe("driftMetrics", () => {
     expect(km).toBeCloseTo(1000, 6);
   });
 
+  it("omits the angle when either direction is undefined", () => {
+    const origin = { x: 0, y: 0, z: 0 };
+    const other = { x: 154000, y: 0, z: 0 };
+    expect(driftMetrics(origin, other)).toEqual({ km: 154, angleDeg: null });
+    expect(driftMetrics(other, origin).angleDeg).toBeNull();
+    expect(driftMetrics(origin, origin).angleDeg).toBeNull();
+  });
+
   it("returns the angular separation in degrees as seen from the origin", () => {
     // Predicted along +x, truth along +y → 90 degrees apart.
     const { angleDeg } = driftMetrics(
@@ -21,7 +29,10 @@ describe("driftMetrics", () => {
   });
 
   it("is zero/zero when the two positions coincide", () => {
-    const m = driftMetrics({ x: 1e11, y: 2e10, z: 0 }, { x: 1e11, y: 2e10, z: 0 });
+    const m = driftMetrics(
+      { x: 1e11, y: 2e10, z: 0 },
+      { x: 1e11, y: 2e10, z: 0 },
+    );
     expect(m.km).toBeCloseTo(0, 6);
     expect(m.angleDeg).toBeCloseTo(0, 6);
   });

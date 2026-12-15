@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { buildTour, type TourStepId } from "@/app/constants/tourSteps";
+import { buildTour, tourIndex, type TourStepId } from "@/app/constants/tourSteps";
 import {
   finishTour,
   selectTourStep,
@@ -51,11 +51,11 @@ function Walkthrough({
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   const { steps, planet } = buildTour(bodies ?? [], canCycle);
-  const index = Math.max(
-    0,
-    steps.findIndex((s) => s.id === id),
-  );
+  const index = tourIndex(steps, id);
   const step = steps[index];
+  useEffect(() => {
+    if (id !== step.id) dispatch(showStep(step.id));
+  }, [dispatch, id, step.id]);
   const previous = steps[index - 1];
   const next = steps[index + 1];
   const following =
@@ -81,7 +81,7 @@ function Walkthrough({
   } else if (needsPlanet) {
     primary = `Follow ${planet}`;
     if (step.id === "drift")
-      copy = `Select ${planet} again to compare its position with the reference.`;
+      copy = `Select ${planet} to compare its position with the reference.`;
   } else if (comparing) {
     copy = collapsed
       ? `Expand ${planet}’s panel to see the position difference at the last saved moment.`

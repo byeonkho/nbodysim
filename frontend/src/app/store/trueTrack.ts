@@ -1,3 +1,4 @@
+import { MIN_MS, MAX_MS } from "@/app/constants/referenceDates";
 import type { ChunkBuffer } from "@/app/store/chunkBuffer";
 
 // Minimal shape we consume from the wire anchors (generated type is
@@ -18,6 +19,30 @@ export interface TrueTrackRequest {
   referenceEpochs?: number[];
 }
 
+// Redux replaces the buffer wrapper on append, including after eviction.
+// Search the UTC clock once per wrapper. The request still sends the original
+// continuous keys so leap seconds and adaptive timestamps stay exact.
+type SampleRange = { first: number; last: number };
+const ranges = new WeakMap<ChunkBuffer, SampleRange>();
+
+export function referenceRange(buffer: ChunkBuffer): SampleRange {
+  const cached = ranges.get(buffer);
+  if (cached) return cached;
+  const lowerBound = (utcMs: number) => {
+    let lo = 0,
+      hi = buffer.totalTimesteps;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (buffer.timestamps[mid] < utcMs) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const range = { first: lowerBound(MIN_MS), last: lowerBound(MAX_MS + 1) - 1 };
+  ranges.set(buffer, range);
+  return range;
+}
+
 /** Bound the window, not the sampling cadence. Every saved snapshot gets an
  * exact ephemeris sample, including rounded adaptive-step timestamps. */
 export function computeTrueTrackRequest(
@@ -28,23 +53,26 @@ export function computeTrueTrackRequest(
   targetAnchors: number,
 ): TrueTrackRequest | null {
   const n = buffer.totalTimesteps;
-  if (n < 2) return null;
+  if (n < 2 && !buffer.referenceEpochs) return null;
   const idxFloor = Math.max(0, Math.min(n - 1, Math.floor(currentIdx)));
+  const { first, last } = referenceRange(buffer);
+  if (idxFloor < first || idxFloor > last) return null;
   const budget = Math.max(2, Math.min(2000, Math.floor(targetAnchors)));
   const hi = Math.min(
-    n - 1,
+    last,
     idxFloor + Math.min(lookaheadKeyframes, budget - 1),
   );
-  const lo = Math.max(0, idxFloor - trailLength, hi - budget + 1);
-  if (hi <= lo) return null;
+  const lo = Math.max(first, idxFloor - trailLength, hi - budget + 1);
+  // The exact POST accepts one sample. Legacy cadence requests require a span.
+  if (hi === lo && !buffer.referenceEpochs) return null;
 
   const times = buffer.referenceEpochs ?? buffer.timestamps;
   const fromMs = times[lo];
   const toMs = times[hi];
   const spanMs = toMs - fromMs;
-  if (spanMs <= 0) return null;
+  if (hi !== lo && spanMs <= 0) return null;
 
-  const keyframeSpanMs = spanMs / (hi - lo); // average keyframe spacing
+  const keyframeSpanMs = hi === lo ? 0 : spanMs / (hi - lo); // average keyframe spacing
   return {
     fromMs,
     toMs,

@@ -20,6 +20,8 @@ export function MobileChrome({
   onBounds: (bounds: SceneBounds) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLElement>(null);
+  const buildRef = useRef<HTMLButtonElement>(null);
   const [details, setDetails] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch<AppDispatch>();
   const [setupOpen, setSetupOpen] = useState(false);
@@ -33,22 +35,32 @@ export function MobileChrome({
   // entrance animation, so the focus target is stable throughout the slide.
   useLayoutEffect(() => {
     const el = stage.current;
-    if (!el) return;
+    const dock = dockRef.current;
+    const build = buildRef.current;
+    if (!el || !dock) return;
     const measure = () => {
       const { left, top, right, bottom } = el.getBoundingClientRect();
-      const bounds = { left, top, right, bottom };
+      const bounds: SceneBounds = {
+        left,
+        top,
+        right,
+        bottom: Math.min(bottom, dock.getBoundingClientRect().top),
+        buildButton: build?.getBoundingClientRect(),
+      };
       if (details && isBodyActive) {
         if (details.offsetLeft > left) bounds.right = details.offsetLeft;
-        else bounds.bottom = details.offsetTop;
+        else bounds.bottom = Math.min(bounds.bottom, details.offsetTop);
       }
       onBounds(bounds);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    observer.observe(dock);
+    if (build) observer.observe(build);
     if (details) observer.observe(details);
     measure();
     return () => observer.disconnect();
-  }, [details, isBodyActive, onBounds]);
+  }, [details, isBodyActive, onBounds, showFab]);
 
   useEffect(() => {
     // Mobile is free-camera only (the top-down preset is cut on mobile, and the
@@ -64,6 +76,8 @@ export function MobileChrome({
       <MobilePlanetRail />
 
       <MobileControlSheet
+        dockRef={dockRef}
+        buildRef={buildRef}
         buildFabHidden={!showFab}
         onBuildClick={() => setSetupOpen(true)}
       />

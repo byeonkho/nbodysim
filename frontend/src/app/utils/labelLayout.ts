@@ -1,9 +1,13 @@
 // Coordinates are CSS pixels, measured from the top left of the canvas.
-export interface SceneBounds {
+interface ScreenRect {
   left: number;
   right: number;
   top: number;
   bottom: number;
+}
+
+export interface SceneBounds extends ScreenRect {
+  buildButton?: ScreenRect;
 }
 
 export interface LabelBox {
@@ -24,14 +28,14 @@ export const labelTransforms = [
   "translate(calc(-100% - 24px), -50%)",
 ];
 
-// Each label gets four nearby slots. Reserve the reticle and other body
+// Each label gets four nearby slots. Reserve the controls, reticle and other body
 // centers, then give priority to the hovered body and the Earth/Moon pair.
 // The caller reuses the same boxes on every frame. No DOM reads or sorting.
 export function placeLabels(
   boxes: LabelBox[],
   bounds: SceneBounds,
   focus: SceneBounds | null,
-  inspector?: SceneBounds,
+  obstacle?: ScreenRect,
 ) {
   for (let i = 0; i < boxes.length; i++) boxes[i].placement = -1;
   for (let pass = 0; pass < 2; pass++) {
@@ -72,11 +76,11 @@ export function placeLabels(
           continue;
 
         if (
-          inspector &&
-          left < inspector.right &&
-          right > inspector.left &&
-          top < inspector.bottom &&
-          bottom > inspector.top
+          obstacle &&
+          left < obstacle.right &&
+          right > obstacle.left &&
+          top < obstacle.bottom &&
+          bottom > obstacle.top
         )
           continue;
 
