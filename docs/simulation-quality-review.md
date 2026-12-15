@@ -14,7 +14,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 8 | High | Interface resilience and consistency | Verified locally |
 | 9 | Critical | Simulation integrity and configuration continuity | Verified locally |
 
-Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
+The improvement cycle closed after Phase 9 on 16 December 2026. The [low-priority backlog](#low-priority-backlog) records the remaining findings. No further phase is scheduled.
 
 ## Phase 1. Moon stability and orbital readouts
 
@@ -210,3 +210,21 @@ The review at `daa107c` reproduced five issues.
 - The [keyboard check](../frontend/e2e/journeys/notable-events.spec.ts) covers 200 seekable rows. Tab moves from the history to playback speed, Shift+Tab returns to the same row, Up and Down move one row, Home and End reach the limits, and Enter and Space seek.
 
 Local verification passed backend compilation, 240 backend tests, the production frontend build, lint, TypeScript, 501 frontend tests and all 64 applicable Chromium and WebKit journeys. The preset generator and 32 viewport combinations were skipped by design. Screenshots confirmed the restored builder and the focused log row. Physical phone interaction remains unverified.
+
+## Final verification
+
+The combined branch at `2168d05` includes the dependency updates from `f1cc4f2`. Backend compilation, 240 backend tests, the frontend production build, lint, TypeScript, 501 frontend tests and all 64 applicable Chromium and WebKit journeys passed. The preset generator and 32 viewport combinations were skipped by design.
+
+An Android emulator running Chrome with SwiftShader passed the tour, touch drag, Earth inspection, setup, portrait and landscape rotation, preset replay and a live High quality run with 5,001 snapshots. An earlier run using host graphics showed missing scene content and a Chrome GPU process crash. Physical phone testing remains deferred, including gesture feel and cutout clearance.
+
+## Low-priority backlog
+
+The final review at `93d9413` found five cases outside the usual preset flow. These are deferred. The last three were reproduced by delaying or altering local network responses.
+
+| Finding | Reproduction and possible follow-up |
+| --- | --- |
+| Eccentric orbits | Starting Neptune and Nereid on 5 June 2024 with weekly RK4 put them 68.7 million km apart on 5 September 2051. Hourly RK4 and daily DP853 both gave about 1.71 million km. Prefer finer steps for this case. Consider estimating the step limit near closest approach. |
+| Initial camera position | On mobile, Jupiter and Io, Saturn and Titan, or Neptune and Nereid can start outside the view. Selecting the planet brings the pair into view. Consider framing the selected system at launch. |
+| Duplicate sessions on retry | A timeout after the server created a session led to a second session on retry. Both sessions returned a first chunk. Consider reusing one launch identifier across retries. |
+| Edits lost during a slow launch | Close setup while a run starts, reopen it and edit the selection. The earlier response can close the new draft. Restrict completion callbacks to the opening that submitted the run. |
+| Incomplete preset playback | A Gas giants + moons download ending after one complete chunk played 1,001 of 6,001 snapshots. A manifest alone left no playback buffer. Validate the complete clip before replacing the current run. |
