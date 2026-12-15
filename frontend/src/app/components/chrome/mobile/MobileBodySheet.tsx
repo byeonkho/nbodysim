@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import { Drawer } from "vaul";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
@@ -23,9 +24,14 @@ import {
   calculateMagnitude,
   formatToKM,
   subtractInto,
+  toTitleCase,
 } from "@/app/utils/helpers";
 import { computeOrbitalElements } from "@/app/utils/orbitalElements";
-import { formatAccuracy } from "@/app/utils/formatAccuracy";
+import { formatEnergyDrift } from "@/app/utils/formatEnergyDrift";
+import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
+import { SnapshotDifference } from "../SnapshotDifference";
+import { InfoTooltip } from "../InfoTooltip";
+import { RESIDUAL_CONCEPT_COPY } from "@/app/constants/residualTooltipCopy";
 import { MOBILE_DOCK_CLEARANCE } from "@/app/constants/mobileLayout";
 
 const REFRESH_HZ_MS = 200;
@@ -55,6 +61,7 @@ export function MobileBodySheet() {
   const activeName = useSelector(selectActiveBodyName);
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const displayFrame = useSelector(selectDisplayFrame);
+  const drift = useSelector(selectOverlayEnabled);
 
   // Name derivation mirrors BodyCard: range/speed are measured against the
   // state-vector reference (Moon -> Earth always; geo -> Earth; else the
@@ -82,7 +89,7 @@ export function MobileBodySheet() {
   const aRef = useRef<HTMLSpanElement>(null);
   const eRef = useRef<HTMLSpanElement>(null);
   const iRef = useRef<HTMLSpanElement>(null);
-  const accuracyRef = useRef<HTMLSpanElement>(null);
+  const energyRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!isBodyActive || !upperName || !activeProps) return;
@@ -184,8 +191,8 @@ export function MobileBodySheet() {
         dash(iRef);
       }
 
-      if (accuracyRef.current)
-        accuracyRef.current.textContent = formatAccuracy(
+      if (energyRef.current)
+        energyRef.current.textContent = formatEnergyDrift(
           readDeltaERelativeAt(buffer, idx),
         );
     };
@@ -214,7 +221,7 @@ export function MobileBodySheet() {
       <Drawer.Portal>
         <Drawer.Content
           aria-describedby={undefined}
-          className="glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-30 text-text"
+          className="glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-30 max-h-[85dvh] overflow-y-auto overscroll-contain text-text"
         >
           <Drawer.Handle className="my-3" />
           {/* The bottom pad clears the persistent transport bar (control sheet,
@@ -229,21 +236,55 @@ export function MobileBodySheet() {
               paddingBottom: MOBILE_DOCK_CLEARANCE,
             }}
           >
-            <Drawer.Title className="text-hi text-lg font-medium">{activeName}</Drawer.Title>
+            <div className="flex items-center justify-between">
+              <Drawer.Title className="text-hi text-lg font-medium">
+                {activeName}
+              </Drawer.Title>
+              <Drawer.Close
+                aria-label="Close body details"
+                className="text-dim hover:text-hi -my-2 -mr-2 grid size-11 place-items-center"
+              >
+                <X size={18} aria-hidden />
+              </Drawer.Close>
+            </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <dt className="text-dim">Range</dt>
-              <dd className="text-hi"><span ref={rangeRef} className="tabular font-mono" /></dd>
+              <dt className="text-dim">
+                Range
+                {stateVectorRefNameUpper &&
+                  ` to ${toTitleCase(stateVectorRefNameUpper)}`}
+              </dt>
+              <dd className="text-hi">
+                <span ref={rangeRef} className="tabular font-mono" />
+              </dd>
               <dt className="text-dim">Speed</dt>
-              <dd className="text-hi"><span ref={speedRef} className="tabular font-mono" /></dd>
+              <dd className="text-hi">
+                <span ref={speedRef} className="tabular font-mono" />
+              </dd>
               <dt className="text-dim">Orbit size</dt>
-              <dd className="text-hi"><span ref={aRef} className="tabular font-mono" /></dd>
+              <dd className="text-hi">
+                <span ref={aRef} className="tabular font-mono" />
+              </dd>
               <dt className="text-dim">Roundness</dt>
-              <dd className="text-hi"><span ref={eRef} className="tabular font-mono" /></dd>
+              <dd className="text-hi">
+                <span ref={eRef} className="tabular font-mono" />
+              </dd>
               <dt className="text-dim">Tilt</dt>
-              <dd className="text-hi"><span ref={iRef} className="tabular font-mono" /></dd>
-              <dt className="text-dim">Accuracy</dt>
-              <dd className="text-hi"><span ref={accuracyRef} className="tabular font-mono" /></dd>
+              <dd className="text-hi">
+                <span ref={iRef} className="tabular font-mono" />
+              </dd>
+              <dt className="flex items-center gap-1 text-dim">
+                System energy drift
+                <InfoTooltip label="What is system energy drift?">
+                  {RESIDUAL_CONCEPT_COPY}
+                </InfoTooltip>
+              </dt>
+              <dd className="text-hi">
+                <span ref={energyRef} className="tabular font-mono" />
+              </dd>
             </dl>
+            {drift && upperName && (
+              <SnapshotDifference key={upperName} body={upperName} />
+            )}
           </div>
         </Drawer.Content>
       </Drawer.Portal>

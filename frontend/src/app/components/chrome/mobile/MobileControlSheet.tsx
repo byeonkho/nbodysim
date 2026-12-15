@@ -6,6 +6,9 @@ import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch } from "@/app/store/Store";
 import {
   cycleSimulationScale,
+  cycleDisplayFrame,
+  selectFrameLabel,
+  selectCanCycleFrame,
   toggleShowOrbitPaths,
   toggleShowPlanetInfoOverlay,
   toggleShowTrails,
@@ -21,6 +24,7 @@ import {
   selectOverlayEnabled,
   selectGroundTruthFetchInFlight,
 } from "@/app/store/slices/GroundTruthSlice";
+import { selectPlaybackNotice } from "../playbackControls";
 import { MobileTransportBar } from "./MobileTransportBar";
 import { MOBILE_BUILD_TOUR_TARGET } from "@/app/constants/mobileTourSteps";
 import {
@@ -92,6 +96,9 @@ export function MobileControlSheet({
   onBuildClick: () => void;
 }) {
   const dispatch = useDispatch<AppDispatch>();
+  const notice = useSelector(selectPlaybackNotice);
+  const frameLabel = useSelector(selectFrameLabel);
+  const canCycle = useSelector(selectCanCycleFrame);
   const [expanded, setExpanded] = useState(false);
   const isBodyActive = useSelector(selectIsBodyActive);
 
@@ -174,13 +181,45 @@ export function MobileControlSheet({
             strokeLinejoin="round"
             aria-hidden
           >
-            <ellipse cx="12" cy="12" rx="10.4" ry="5.2" transform="rotate(-25 12 12)" />
-            <ellipse cx="12" cy="12" rx="6.2" ry="3" transform="rotate(-25 12 12)" />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="10.4"
+              ry="5.2"
+              transform="rotate(-25 12 12)"
+            />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="6.2"
+              ry="3"
+              transform="rotate(-25 12 12)"
+            />
             <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
-            <circle cx="21.43" cy="7.61" r="1.6" fill="currentColor" stroke="none" />
-            <circle cx="6.38" cy="14.62" r="1.3" fill="currentColor" stroke="none" />
+            <circle
+              cx="21.43"
+              cy="7.61"
+              r="1.6"
+              fill="currentColor"
+              stroke="none"
+            />
+            <circle
+              cx="6.38"
+              cy="14.62"
+              r="1.3"
+              fill="currentColor"
+              stroke="none"
+            />
           </svg>
         </button>
+      )}
+      {notice && (
+        <span
+          role="status"
+          className="pointer-events-none absolute top-2 left-4 text-xs text-hi"
+        >
+          {notice}
+        </span>
       )}
       <button
         type="button"
@@ -270,6 +309,19 @@ export function MobileControlSheet({
                 onClick={() => dispatch(cycleSimulationScale())}
               />
             </div>
+            <button
+              type="button"
+              disabled={!canCycle}
+              aria-label={`Cycle display frame (currently ${frameLabel})`}
+              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg bg-white/[0.04] px-3 text-xs"
+              onClick={() => dispatch(cycleDisplayFrame())}
+            >
+              <span className="text-dim">Display frame</span>
+              <span className={canCycle ? "text-accent" : "text-hi"}>
+                {frameLabel}
+                {canCycle ? " ⇄" : " · fixed"}
+              </span>
+            </button>
           </div>
         </div>
       </div>

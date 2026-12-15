@@ -1,5 +1,7 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
+import { selectTransportAction } from "../playbackControls";
 import { useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch } from "@/app/store/Store";
@@ -7,7 +9,6 @@ import {
   togglePause,
   setSpeedMultiplier,
   setCurrentTimeStepIndex,
-  selectIsPaused,
   selectSpeedMultiplier,
   selectTotalTimeSteps,
   selectCurrentTimeStepIndex,
@@ -20,7 +21,7 @@ const clamp = (v: number, lo: number, hi: number) =>
 
 export function MobileTransportBar() {
   const dispatch = useDispatch<AppDispatch>();
-  const isPaused = useSelector(selectIsPaused);
+  const action = useSelector(selectTransportAction);
   const speed = useSelector(selectSpeedMultiplier);
   const total = useSelector(selectTotalTimeSteps);
   const idx = useSelector(selectCurrentTimeStepIndex);
@@ -64,7 +65,8 @@ export function MobileTransportBar() {
           className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
           style={{
             left: `${progress * 100}%`,
-            boxShadow: "0 0 0 3px rgba(164,168,255,0.45), 0 2px 8px rgba(0,0,0,0.4)",
+            boxShadow:
+              "0 0 0 3px rgba(164,168,255,0.45), 0 2px 8px rgba(0,0,0,0.4)",
           }}
         />
         <ScrubberMarkers />
@@ -83,11 +85,17 @@ export function MobileTransportBar() {
             &#8810;
           </button>
           <button
-            aria-label={isPaused ? "play" : "pause"}
+            aria-label={action}
             className="grid h-12 w-12 place-items-center rounded-full bg-accent text-bg"
             onClick={() => dispatch(togglePause())}
           >
-            {isPaused ? "▶" : "❚❚"}
+            {action === "Replay" ? (
+              <RotateCcw size={21} aria-hidden />
+            ) : action === "Pause" ? (
+              "❚❚"
+            ) : (
+              "▶"
+            )}
           </button>
           <button
             aria-label="speed up"
@@ -97,7 +105,9 @@ export function MobileTransportBar() {
             &#8811;
           </button>
           <span className="absolute left-full top-1/2 ml-3 -translate-y-1/2 text-xs whitespace-nowrap">
-            <span className="tabular font-mono text-hi">{formatSpeed(speed)}</span>
+            <span className="tabular font-mono text-hi">
+              {formatSpeed(speed)}
+            </span>
             <span className="text-dim">&#215;</span>
           </span>
         </div>

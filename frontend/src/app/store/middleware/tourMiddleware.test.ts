@@ -26,12 +26,22 @@ describe("tourMiddleware", () => {
   it("moves an active phase1 tour to awaitingRun when a run starts", () => {
     store.dispatch(startTour(undefined));
     expect(store.getState().tour.status).toBe("phase1");
-    store.dispatch(loadSimulation({} as never));
+    store.dispatch(
+      loadSimulation({
+        celestialBodyPropertiesList: [],
+        simulationMetaData: null,
+      }),
+    );
     expect(store.getState().tour.status).toBe("awaitingRun");
   });
 
   it("ignores loadSimulation when the tour is idle", () => {
-    store.dispatch(loadSimulation({} as never));
+    store.dispatch(
+      loadSimulation({
+        celestialBodyPropertiesList: [],
+        simulationMetaData: null,
+      }),
+    );
     expect(store.getState().tour.status).toBe("idle");
   });
 });

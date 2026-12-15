@@ -3,12 +3,15 @@ import type { AppDispatch, RootState } from "@/app/store/Store";
 import {
   appendChunkToBuffer,
   setActiveBody,
+  setIsBodyActive,
   setCurrentTimeStepIndex,
   setLastSimRequest,
+  togglePause,
   loadSimulation,
 } from "@/app/store/slices/SimulationSlice";
 import {
   resetGroundTruth,
+  selectActiveReference,
   setOverlayEnabled,
   setTrueTrack,
   clearTrueTrack,
@@ -54,26 +57,21 @@ type Store = { getState: () => RootState; dispatch: AppDispatch };
 // predicted buffer, when the overlay is on and the body has anchors. Else clears.
 function rebuildTrueTrack(store: Store): void {
   const state = store.getState();
-  const { overlayEnabled, anchorsByBody } = state.groundTruth;
-  const activeBody = state.simulation.activeBodyState.activeBodyName;
+  const { anchorsByBody } = state.groundTruth;
+  const activeBody = selectActiveReference(state);
   const predicted = state.simulation.chunkBuffer;
 
-  if (
-    !overlayEnabled ||
-    !activeBody ||
-    !predicted ||
-    predicted.totalTimesteps === 0
-  ) {
+  if (!activeBody || !predicted || predicted.totalTimesteps === 0) {
     if (state.groundTruth.trueTrack) store.dispatch(clearTrueTrack());
     return;
   }
-  const anchors = anchorsByBody[activeBody.toUpperCase()];
+  const anchors = anchorsByBody[activeBody];
   if (!anchors || anchors.length === 0) {
     if (state.groundTruth.trueTrack) store.dispatch(clearTrueTrack());
-    return; // unsupported body (moon / minor body) — no truth in v1
+    return;
   }
-  const buffer = buildTrueTrack(anchors, predicted, activeBody.toUpperCase());
-  store.dispatch(setTrueTrack({ buffer, body: activeBody.toUpperCase() }));
+  const buffer = buildTrueTrack(anchors, predicted, activeBody);
+  store.dispatch(setTrueTrack({ buffer, body: activeBody }));
 }
 
 // Fetches the active body's true track for the current visible window, unless
@@ -81,12 +79,12 @@ function rebuildTrueTrack(store: Store): void {
 // window is already covered. Rebuilds Tier-2 when the fetch lands.
 function maybeFetch(store: Store, immediate: boolean): void {
   const state = store.getState();
-  const { overlayEnabled, coveredByBody } = state.groundTruth;
-  const activeBody = state.simulation.activeBodyState.activeBodyName;
+  const { coveredByBody } = state.groundTruth;
+  const activeBody = selectActiveReference(state);
   const predicted = state.simulation.chunkBuffer;
   // Sessionless: ground truth needs only body + frame, so the overlay works
   // during preset-clip playback too. lastRequest (set by both the live path
-  // and runStaticClip) carries the display frame label.
+  // and runStaticClip) carries the integration frame label.
   const lastRequest = state.simulation.simulationParameters?.lastRequest;
 
   // Chunk-driven refetches respect the in-flight guard (storm prevention during
@@ -94,7 +92,7 @@ function maybeFetch(store: Store, immediate: boolean): void {
   // body's drift appears after a single fetch round-trip instead of waiting for
   // the next chunk — clicks are infrequent, so they carry no storm risk.
   if (!immediate && fetchInFlight) return;
-  if (!overlayEnabled || !activeBody || !predicted || !lastRequest) return;
+  if (!activeBody || !predicted || !lastRequest) return;
 
   const idx = state.simulation.timeState.currentTimeStepIndex;
   const trailLength = getDevSettings().trailLength;
@@ -107,8 +105,7 @@ function maybeFetch(store: Store, immediate: boolean): void {
   );
   if (!req) return;
 
-  const activeUpper = activeBody.toUpperCase();
-  const cov = coveredByBody[activeUpper];
+  const cov = coveredByBody[activeBody];
   const covered =
     cov != null && cov.fromMs <= req.fromMs && cov.toMs >= req.toMs;
   if (covered) return;
@@ -121,7 +118,7 @@ function maybeFetch(store: Store, immediate: boolean): void {
   const dispatched = store.dispatch(
     fetchGroundTruth({
       frame: FRAME_CODE[lastRequest.frame] ?? lastRequest.frame,
-      body: activeUpper,
+      body: activeBody,
       subtractSun,
       immediate,
       ...req,
@@ -137,16 +134,10 @@ function maybeFetch(store: Store, immediate: boolean): void {
 
 function needsPlaybackCoverage(store: Store): boolean {
   const state = store.getState();
-  const active = state.simulation.activeBodyState.activeBodyName;
+  const active = selectActiveReference(state);
   const buffer = state.simulation.chunkBuffer;
-  if (
-    !state.groundTruth.overlayEnabled ||
-    !active ||
-    !buffer ||
-    buffer.totalTimesteps < 2
-  )
-    return false;
-  const cov = state.groundTruth.coveredByBody[active.toUpperCase()];
+  if (!active || !buffer || buffer.totalTimesteps < 2) return false;
+  const cov = state.groundTruth.coveredByBody[active];
   const idx = Math.max(
     0,
     Math.min(
@@ -199,7 +190,11 @@ export const groundTruthMiddleware: Middleware =
     }
 
     // Active body changed or overlay toggled: rebuild (or clear), then fetch.
-    if (setActiveBody.match(action) || setOverlayEnabled.match(action)) {
+    if (
+      setActiveBody.match(action) ||
+      setIsBodyActive.match(action) ||
+      setOverlayEnabled.match(action)
+    ) {
       rebuildTrueTrack(typedStore);
       maybeFetch(typedStore, /* immediate */ true);
       return result;
@@ -220,7 +215,7 @@ export const groundTruthMiddleware: Middleware =
     // is a few O(1) reads; maybeFetch re-verifies coverage and the
     // in-flight guard.
     if (
-      setCurrentTimeStepIndex.match(action) &&
+      (setCurrentTimeStepIndex.match(action) || togglePause.match(action)) &&
       needsPlaybackCoverage(typedStore)
     ) {
       const now = Date.now();

@@ -6,7 +6,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | --- | --- | --- | --- |
 | 1 | Critical | Moon stability and orbital readouts | Verified locally |
 | 2 | Critical | Event processing and playback continuity | Verified locally |
-| 3 | High | Playback controls, frames and accuracy language | Planned |
+| 3 | High | Playback controls, frames and accuracy language | Verified locally |
 | 4 | High | Scene and mobile legibility | Planned |
 | 5 | Medium | Guided exploration | Planned |
 
@@ -73,6 +73,17 @@ Local verification passed 239 backend tests, 464 frontend tests and all 29 appli
 - Label energy drift as a system measurement. Explain how the reference comparison differs and indicate unsupported bodies explicitly. Mobile currently calls a value below 0.0001% “Accuracy”.
 
 **Acceptance.** Check boundaries, replay, buffering, resubmission and reference availability on supported viewports. Labels and measurements should describe the same state.
+
+### Phase 3 results
+
+The [playback checks](../frontend/e2e/journeys/playback-states.spec.ts) cover four scenarios on both desktop Chromium and mobile WebKit.
+
+- The default preset stops at index 6,000. Replay reuses the loaded clip. Reverse stops at index zero and offers Play forward.
+- Holding the second live chunk leaves the player buffering at index 5,000. Releasing it advances playback without another click. [Reducer tests](../frontend/src/app/store/slices/SimulationSlice.test.ts) also cover manual pause, evicted history and expired sessions.
+- Starting in Geocentric view, switching to Gas giants + moons fixes the view on the Sun and shows Jupiter’s range in AU. Inner system restores the saved Geocentric preference.
+- Both body panels separate system energy drift from the position difference at the last saved snapshot. Selecting the Moon explains the lack of reference data without a request. Selecting Mercury retrieves distance and angle. [Middleware tests](../frontend/src/app/store/middleware/groundTruthMiddleware.test.ts) cover changes of selection during a failed request.
+
+Local verification passed 473 frontend tests, the production build, lint, TypeScript and all 37 applicable browser journeys. The suite skipped 15 viewport combinations by design. Mobile checks used headless WebKit. Dense scene labels still overlap in the screenshots.
 
 ## Phase 4. Scene and mobile legibility
 

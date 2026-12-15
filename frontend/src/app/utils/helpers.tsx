@@ -76,7 +76,8 @@ export const roundToTwoDecimals = (value: number): number => {
 // ~1e-15 (DP853 at fresh start), so a fixed-format approach would either
 // truncate small values to 0 or waste space on Euler.
 export const formatDeltaE = (v: number): string => {
-  if (v === 0 || !Number.isFinite(v)) return "0";
+  if (!Number.isFinite(v)) return "—";
+  if (v === 0) return "0";
   const abs = Math.abs(v);
   const exp = Math.floor(Math.log10(abs));
   const mantissa = v / Math.pow(10, exp);

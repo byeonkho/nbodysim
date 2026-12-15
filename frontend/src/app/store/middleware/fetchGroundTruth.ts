@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { REST_URL } from "@/app/utils/backendUrls";
-import { setBodyAnchors } from "@/app/store/slices/GroundTruthSlice";
+import { selectActiveReference, setBodyAnchors } from "@/app/store/slices/GroundTruthSlice";
 import { setErrorMessage } from "@/app/store/slices/RequestSlice";
 import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
 import type { components } from "@/app/generated/api";
@@ -54,7 +54,7 @@ export const fetchGroundTruth = createAsyncThunk<
       subtractSun,
       immediate,
     },
-    { dispatch, requestId },
+    { dispatch, requestId, getState },
   ) => {
     // Bind this fetch to the launch that started it. A resubmit bumps the
     // launch epoch (and resets the anchors); if that happened while this was
@@ -64,6 +64,11 @@ export const fetchGroundTruth = createAsyncThunk<
     latestRequestByBody.set(key, requestId);
     const ownsRequest = () =>
       isCurrentLaunch(myEpoch) && latestRequestByBody.get(key) === requestId;
+
+    const reportFailure = () => {
+      if (immediate && ownsRequest() && selectActiveReference(getState()) === key)
+        dispatch(setErrorMessage(GROUND_TRUTH_ERROR_COPY));
+    };
 
     const url =
       `${REST_URL}/ground-truth?body=${encodeURIComponent(body)}` +
@@ -83,16 +88,14 @@ export const fetchGroundTruth = createAsyncThunk<
       if (!ownsRequest()) return;
       if (!response.ok) {
         console.warn(`ground-truth fetch failed: HTTP ${response.status}`);
-        if (immediate && ownsRequest())
-          dispatch(setErrorMessage(GROUND_TRUTH_ERROR_COPY));
+        reportFailure();
         return;
       }
       data = await response.json();
     } catch (err) {
       // Network-level failure (offline, reset). The simulation carries on.
       console.warn("ground-truth fetch failed:", err);
-      if (immediate && ownsRequest())
-        dispatch(setErrorMessage(GROUND_TRUTH_ERROR_COPY));
+      reportFailure();
       return;
     }
 

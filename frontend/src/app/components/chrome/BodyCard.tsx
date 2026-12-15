@@ -8,6 +8,7 @@ import {
   selectActiveBodyName,
   selectCelestialBodyPropertiesList,
   selectDisplayFrame,
+  selectFrameLabel,
   selectIsBodyActive,
   type Vector3Simple,
 } from "@/app/store/slices/SimulationSlice";
@@ -33,12 +34,7 @@ import {
   RESIDUAL_CONCEPT_COPY,
 } from "@/app/constants/residualTooltipCopy";
 import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
-import {
-  readExactReferenceInto,
-  readReferencePositionInto,
-} from "@/app/store/referencePosition";
-import { driftMetrics } from "@/app/utils/driftMetrics";
-import { DRIFT_READOUT_COPY } from "@/app/constants/driftTooltipCopy";
+import { SnapshotDifference } from "./SnapshotDifference";
 import {
   KEPLERIAN_COPY,
   STATE_VECTOR_COPY,
@@ -65,6 +61,7 @@ export function BodyCard() {
   const isBodyActive = useSelector(selectIsBodyActive);
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const displayFrame = useSelector(selectDisplayFrame);
+  const frameLabel = useSelector(selectFrameLabel);
   const store = useStore<RootState>();
   const dispatch = useDispatch();
   const infoCollapsed = useSelector(selectInfoPanelCollapsed);
@@ -116,14 +113,11 @@ export function BodyCard() {
   const trueAnomalyRef = useRef<HTMLSpanElement>(null);
   const periodRef = useRef<HTMLSpanElement>(null);
 
-  // Integrator residual refs — ΔE/E₀ always visible; DP853 telemetry rows
+  // System energy and solver telemetry refs, ΔE/|E₀| always visible; DP853 telemetry rows
   // only render when the active integrator was adaptive.
   const residualDeltaERef = useRef<HTMLSpanElement>(null);
   const avgStepRef = useRef<HTMLSpanElement>(null);
   const acceptRateRef = useRef<HTMLSpanElement>(null);
-
-  const driftKmRef = useRef<HTMLSpanElement>(null);
-  const driftAngleRef = useRef<HTMLSpanElement>(null);
 
   const driftOverlayEnabled = useSelector(selectOverlayEnabled);
 
@@ -174,8 +168,6 @@ export function BodyCard() {
     const stateRefVel = new THREE.Vector3();
     const orbitingPos = new THREE.Vector3();
     const orbitingVel = new THREE.Vector3();
-    const trueScratch = new THREE.Vector3();
-    const referenceScratch = new THREE.Vector3();
 
     const findIdx = (
       buffer: { bodyNameToIndex: ReadonlyMap<string, number> },
@@ -309,42 +301,6 @@ export function BodyCard() {
       if (buffer.dp853AcceptRate != null && acceptRateRef.current) {
         acceptRateRef.current.textContent = `${(buffer.dp853AcceptRate * 100).toFixed(1)}%`;
       }
-
-      // Compare the last saved snapshot to a source sample at exactly that
-      // timestamp. Visual smoothing between snapshots is not a measurement.
-      const gt = state.groundTruth;
-      const snapshotIdx = Math.floor(idx);
-      if (
-        gt.overlayEnabled &&
-        snapshotIdx >= 0 &&
-        snapshotIdx < buffer.totalTimesteps &&
-        readExactReferenceInto(
-          trueScratch,
-          gt.anchorsByBody[upperName],
-          (buffer.referenceEpochs ?? buffer.timestamps)[snapshotIdx],
-        ) &&
-        readReferencePositionInto(
-          referenceScratch,
-          buffer,
-          snapshotIdx,
-          upperName,
-          state.simulation.simulationParameters.celestialBodyPropertiesList,
-        )
-      ) {
-        const { km, angleDeg } = driftMetrics(referenceScratch, trueScratch);
-        if (driftKmRef.current) {
-          driftKmRef.current.textContent =
-            km >= 1e6
-              ? `${(km / 1e6).toFixed(2)}M km`
-              : `${Math.round(km).toLocaleString("en-US")} km`;
-        }
-        if (driftAngleRef.current) {
-          driftAngleRef.current.textContent = `${angleDeg.toFixed(2)}°`;
-        }
-      } else {
-        if (driftKmRef.current) driftKmRef.current.textContent = "—";
-        if (driftAngleRef.current) driftAngleRef.current.textContent = "—";
-      }
     };
 
     tick();
@@ -411,8 +367,7 @@ export function BodyCard() {
       {!infoCollapsed && (
         <>
           <div className="text-dim mb-1.5 text-[11px] leading-[1.55]">
-            Tracking in {displayFrame === "geo" ? "geocentric" : "heliocentric"}{" "}
-            frame.
+            {frameLabel} view.
           </div>
 
           <SectionLabel>
@@ -445,13 +400,13 @@ export function BodyCard() {
 
           <SectionLabel>
             <span className="inline-flex items-center gap-1">
-              Integrator residual
-              <InfoTooltip label="What is the integrator residual?">
+              System energy drift
+              <InfoTooltip label="How is energy drift measured?">
                 {RESIDUAL_CONCEPT_COPY}
               </InfoTooltip>
             </span>
           </SectionLabel>
-          <KvRow k="ΔE / E₀" valueRef={residualDeltaERef} />
+          <KvRow k="ΔE / |E₀|" valueRef={residualDeltaERef} />
           {dp853TelemetryActive && (
             <>
               <KvRow
@@ -478,32 +433,7 @@ export function BodyCard() {
               />
             </>
           )}
-          {driftOverlayEnabled && (
-            <>
-              <SectionLabel>
-                <span className="inline-flex items-center gap-1">
-                  Snapshot difference
-                  <InfoTooltip label="What is snapshot difference?">
-                    {DRIFT_READOUT_COPY}
-                  </InfoTooltip>
-                </span>
-              </SectionLabel>
-              <p className="text-[10px] text-text-muted">
-                {[
-                  "MARS",
-                  "JUPITER",
-                  "SATURN",
-                  "URANUS",
-                  "NEPTUNE",
-                  "PLUTO",
-                ].includes(upperName ?? "")
-                  ? "Planetary system · last saved snapshot"
-                  : "Last saved snapshot"}
-              </p>
-              <KvRow k="Off by" valueRef={driftKmRef} accent />
-              <KvRow k="Angle off" valueRef={driftAngleRef} />
-            </>
-          )}
+          {driftOverlayEnabled && <SnapshotDifference key={upperName} body={upperName} />}
         </>
       )}
     </div>

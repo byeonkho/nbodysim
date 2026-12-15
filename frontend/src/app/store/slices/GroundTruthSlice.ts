@@ -1,4 +1,5 @@
-import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { hasReference } from "@/app/constants/referenceBodies";
+import { createSelector, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store/Store";
 import type { ChunkBuffer } from "@/app/store/chunkBuffer";
 import type { GroundTruthAnchorLike } from "@/app/store/trueTrack";
@@ -147,6 +148,14 @@ export default groundTruthSlice.reducer;
 // --- selectors ---
 export const selectOverlayEnabled = (state: RootState): boolean =>
   state.groundTruth.overlayEnabled;
+// Normalize the name only when focus changes, outside per-frame coverage checks.
+export const selectActiveReference = createSelector(
+  [selectOverlayEnabled, (state: RootState) => state.simulation.activeBodyState],
+  (enabled, { isBodyActive, activeBodyName }) =>
+    enabled && isBodyActive && activeBodyName && hasReference(activeBodyName)
+      ? activeBodyName.toUpperCase()
+      : null,
+);
 export const selectTrueTrack = (state: RootState): ChunkBuffer | null =>
   state.groundTruth.trueTrack;
 export const selectTrueTrackBody = (state: RootState): string | null =>
@@ -155,6 +164,6 @@ export const selectAnchorsByBody = (
   state: RootState,
 ): Record<string, GroundTruthAnchorLike[]> => state.groundTruth.anchorsByBody;
 export const selectGroundTruthFetchInFlight = (state: RootState): boolean =>
-  state.groundTruth.fetchInFlight;
+  state.groundTruth.fetchInFlight && selectActiveReference(state) !== null;
 export const selectUserGroundTruthFetchInFlight = (state: RootState): boolean =>
-  state.groundTruth.userFetchInFlight;
+  state.groundTruth.userFetchInFlight && selectActiveReference(state) !== null;

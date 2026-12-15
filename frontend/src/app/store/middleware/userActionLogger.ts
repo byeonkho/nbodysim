@@ -1,3 +1,4 @@
+import type { DisplayFrame } from "@/app/store/slices/SimulationSlice";
 import type { Middleware } from "@reduxjs/toolkit";
 import { pushEvent } from "@/app/store/slices/EventLogSlice";
 
@@ -28,7 +29,7 @@ interface SliceShape {
       showTrails: boolean;
       showOrbitPaths: boolean;
       showPlanetInfoOverlay: boolean;
-      displayFrame: "helio" | "geo";
+      displayFrame: DisplayFrame;
       lastRequest: {
         celestialBodyNames: string[];
         integrator: string;
@@ -103,6 +104,7 @@ function describe(action: KnownAction, state: SliceShape): string | null {
 
     case "simulation/cycleDisplayFrame": {
       const f = state.simulation.simulationParameters.displayFrame;
+      if (f === "native") return null;
       return f === "geo" ? "Frame → Geocentric" : "Frame → Heliocentric";
     }
 

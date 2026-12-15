@@ -34,17 +34,19 @@ export function ConfigurationChip({ onClick }: ConfigurationChipProps) {
       type="button"
       onClick={onClick}
       aria-label="Open sim setup"
-      className="group flex h-full items-center gap-2.5 border-r border-white/[0.06] px-3.5 transition-colors hover:bg-white/[0.02]"
+      className="group flex h-full items-center gap-2.5 border-r border-white/[0.06] px-2 2xl:px-3.5 transition-colors hover:bg-white/[0.02]"
       style={{
         borderBottom: "1px solid rgba(164,168,255,0.18)",
       }}
     >
-      <span className="eyebrow self-center">Config</span>
-      <span className="tabular self-center font-mono text-[11px]">
-        <ChipPair label="Frame" value={frameDisplay} />
+      <span className="eyebrow hidden self-center 2xl:inline">Config</span>
+      <span className="tabular grid grid-cols-[auto_auto_auto] self-center text-left font-mono text-[11px] whitespace-nowrap min-[1700px]:flex">
+        <ChipPair label="Physics frame" value={frameDisplay} />
         <Sep />
         <ChipPair label="Integrator" value={integratorDisplay} accent />
-        <Sep />
+        <span className="hidden min-[1700px]:inline">
+          <Sep />
+        </span>
         <ChipPair label="Δt" value={deltaTDisplay} />
         <Sep />
         <ChipPair label="Bodies" value={bodiesDisplay} />
@@ -77,10 +79,10 @@ function ChipPair({
   accent?: boolean;
 }) {
   return (
-    <>
+    <span>
       <span className="text-dim">{label}: </span>
       <span className={accent ? "text-accent" : "text-hi"}>{value}</span>
-    </>
+    </span>
   );
 }
 

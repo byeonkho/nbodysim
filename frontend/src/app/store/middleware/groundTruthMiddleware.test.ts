@@ -3,6 +3,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import simulationReducer, {
   appendChunkToBuffer,
   setActiveBody,
+  setIsBodyActive,
   setCurrentTimeStepIndex,
   setLastSimRequest,
 } from "@/app/store/slices/SimulationSlice";
@@ -108,6 +109,24 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   }
+
+  it("skips unsupported bodies on selection, chunk arrival and playback", async () => {
+    const store = makeStore();
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(appendChunkToBuffer(chunkPayload(N, T0)));
+    store.dispatch(setOverlayEnabled(true));
+    for (const name of ["Sun", "Moon", "Charon", "Ceres", "Bennu"]) {
+      store.dispatch(setActiveBody(name));
+      store.dispatch(setCurrentTimeStepIndex(5000));
+      await flush();
+    }
+    store.dispatch(appendChunkToBuffer(chunkPayload(2, T0 + N * HOUR_MS)));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store.getState().groundTruth.trueTrack).toBeNull();
+    store.dispatch(setActiveBody("Pluto"));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it("refreshes the final paused seek after an in-flight request and throttle", async () => {
     const store = makeStore();
@@ -268,6 +287,25 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     expect(store.getState().groundTruth.userFetchInFlight).toBe(false);
     await flush();
     expect(store.getState().groundTruth.userFetchInFlight).toBe(false);
+  });
+
+  it("ignores stale failures and stops fetching when the selection goes away", async () => {
+    const store = makeStore();
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(appendChunkToBuffer(chunkPayload(N, T0)));
+    store.dispatch(setOverlayEnabled(true));
+    store.dispatch(setActiveBody("Mars"));
+    store.dispatch(setActiveBody("Moon"));
+    await flush();
+    expect(store.getState().request.errorMessage).toBeFalsy();
+    store.dispatch(setActiveBody("Mars"));
+    await flush();
+    store.dispatch(setIsBodyActive(false));
+    store.dispatch(setCurrentTimeStepIndex(4500));
+    await flush();
+    expect(store.getState().groundTruth.trueTrack).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("surfaces an error toast when a user-initiated fetch fails", async () => {

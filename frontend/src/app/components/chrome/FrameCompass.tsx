@@ -4,30 +4,17 @@ import { useDispatch, useSelector } from "react-redux";
 import {
   cycleDisplayFrame,
   selectDisplayFrame,
+  selectCanCycleFrame,
+  selectFrameLabel,
 } from "@/app/store/slices/SimulationSlice";
 import { InfoTooltip } from "@/app/components/chrome/InfoTooltip";
 import { FRAME_COMPASS_COPY } from "@/app/constants/glossaryTooltipCopy";
 
-// Frame compass widget. Clicking cycles the display frame (helio → geo →
-// helio) and triggers the per-frame pivot transform applied in Sphere.tsx
-// and Trail.tsx — instant switch, no buffer reload, because the backend
-// always emits Sun-relative snapshots regardless of integration frame.
-//
-// Helio: Sun anchored at origin; planets sweep their orbits.
-// Geo:   Earth anchored at origin; Sun and outer planets sweep around
-//        Earth, Mars exhibits retrograde loop motion.
-//
-// Bary deferred — see DisplayFrame type comment in SimulationSlice.
-
-const FRAME_LABELS: Record<"helio" | "geo", string> = {
-  helio: "Heliocentric",
-  geo: "Geocentric",
-};
-
 export function FrameCompass() {
   const dispatch = useDispatch();
   const frame = useSelector(selectDisplayFrame);
-  const label = FRAME_LABELS[frame];
+  const label = useSelector(selectFrameLabel);
+  const canCycle = useSelector(selectCanCycleFrame);
 
   const onClick = () => {
     dispatch(cycleDisplayFrame());
@@ -35,9 +22,13 @@ export function FrameCompass() {
 
   // Schematic glyph in the compass changes with frame so the UI hints
   // at "what's pinned at origin": ☉ for helio, ⊕ (Earth symbol) for geo.
-  const centerGlyph = frame === "helio" ? "☉" : "⊕";
+  const centerGlyph = frame === "native" ? "·" : frame === "helio" ? "☉" : "⊕";
   const centerColor =
-    frame === "helio" ? "var(--color-amber)" : "var(--color-body-earth)";
+    frame === "native"
+      ? "currentColor"
+      : frame === "helio"
+        ? "var(--color-amber)"
+        : "var(--color-body-earth)";
 
   return (
     <div
@@ -46,13 +37,16 @@ export function FrameCompass() {
     >
       <span className="absolute top-1.5 right-1.5 z-10">
         <InfoTooltip label="What is the frame?" placement="below">
-          {FRAME_COMPASS_COPY}
+          {canCycle
+            ? FRAME_COMPASS_COPY
+            : "Include both the Sun and Earth in your simulation to switch between their views."}
         </InfoTooltip>
       </span>
       <button
         type="button"
+        disabled={!canCycle}
         onClick={onClick}
-        className="glass block w-full px-3 py-2.5 text-center transition-colors hover:bg-white/[0.04]"
+        className="glass block w-full px-3 py-2.5 text-center transition-colors enabled:hover:bg-white/[0.04] disabled:cursor-default"
         style={{ borderRadius: 10 }}
         aria-label={`Cycle display frame (currently ${label})`}
       >
@@ -124,6 +118,7 @@ export function FrameCompass() {
           </text>
         </svg>
         <div className="text-hi mt-1 text-[10px] font-medium">{label}</div>
+        {!canCycle && <div className="text-[10px] text-dim">Fixed view</div>}
       </button>
     </div>
   );

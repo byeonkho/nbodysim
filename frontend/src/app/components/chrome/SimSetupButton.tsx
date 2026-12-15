@@ -32,7 +32,7 @@ export function SimSetupButton({
         aria-expanded={active}
         onClick={onClick}
         className={[
-          "relative flex items-center gap-[9px] rounded-[10px] py-2 pr-4 pl-[14px] text-[13px] font-semibold transition-colors",
+          "relative flex items-center gap-[9px] rounded-[10px] py-2 pr-4 pl-[14px] text-[13px] font-semibold whitespace-nowrap transition-colors",
           active
             ? "text-hi border border-[rgba(164,168,255,0.55)]"
             : "text-[#16182a] border border-[rgba(196,200,255,0.85)]",

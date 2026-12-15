@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import simulationReducer, {
   appendChunkToBuffer,
   expireSession,
+  cycleDisplayFrame,
+  setDisplayFrame,
+  togglePause,
+  selectPlaybackBoundary,
   loadSimulation,
   selectHasActiveSimulation,
   setActiveBody,
@@ -113,6 +117,7 @@ describe("SimulationSlice: loadSimulation atomic reset", () => {
     };
 
     const params = newParams("S1");
+    params.celestialBodyPropertiesList = [{ name: "Sun" }, { name: "Earth" }];
     state = simulationReducer(state, loadSimulation(params));
     expect(state.simulationParameters.showGrid).toBe(params.showGrid);
     expect(state.simulationParameters.cameraPreset).toBe(
@@ -130,7 +135,10 @@ describe("SimulationSlice: appendChunkToBuffer", () => {
     state = simulationReducer(state, loadSimulation(newParams("S1")));
     expect(state.chunkBuffer).toBeNull();
 
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
     expect(state.chunkBuffer).not.toBeNull();
     expect(state.chunkBuffer?.bodyCount).toBe(1);
     expect(state.chunkBuffer?.totalTimesteps).toBe(10);
@@ -143,7 +151,10 @@ describe("SimulationSlice: appendChunkToBuffer", () => {
     // isPaused starts true after loadSimulation.
     expect(state.timeState.isPaused).toBe(true);
 
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
     // Chunk arrival must NOT flip isPaused.
     expect(state.timeState.isPaused).toBe(true);
   });
@@ -151,9 +162,15 @@ describe("SimulationSlice: appendChunkToBuffer", () => {
   it("shares bodyNameToIndex and data arrays across appends (render-cache soundness)", () => {
     let state = init();
     state = simulationReducer(state, loadSimulation(newParams("S1")));
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
     const first = state.chunkBuffer!;
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
     const second = state.chunkBuffer!;
 
     // Immer copy-on-write may hand out a new ChunkBuffer wrapper per append,
@@ -175,9 +192,15 @@ describe("SimulationSlice: chunksAppended counter (chunk-protocol index)", () =>
     expect(state.chunksAppended).toBe(0);
 
     state = simulationReducer(state, loadSimulation(newParams("S1")));
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
     expect(state.chunksAppended).toBe(1);
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
     expect(state.chunksAppended).toBe(2);
 
     state = simulationReducer(state, loadSimulation(newParams("S2")));
@@ -221,7 +244,10 @@ describe("SimulationSlice: expireSession", () => {
   it("clears the session metadata but keeps the chunk buffer", () => {
     let state = simulationReducer(undefined, { type: "@@init" });
     state = simulationReducer(state, loadSimulation(newParams("S1")));
-    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload(10)));
+    state = simulationReducer(
+      state,
+      appendChunkToBuffer(dummyChunkPayload(10)),
+    );
 
     expect(state.simulationParameters.simulationMetaData?.sessionID).toBe("S1");
     expect(state.chunkBuffer).not.toBeNull();
@@ -232,5 +258,136 @@ describe("SimulationSlice: expireSession", () => {
     // Buffer survives so the user can still scrub what already streamed.
     expect(state.chunkBuffer).not.toBeNull();
     expect(state.chunkBuffer?.totalTimesteps).toBe(10);
+  });
+});
+
+describe("playback boundaries", () => {
+  const boundary = (simulation: Slice) =>
+    selectPlaybackBoundary({ simulation } as RootState);
+
+  function playing(live = false) {
+    let state = simulationReducer(
+      init(),
+      loadSimulation({
+        celestialBodyPropertiesList: [{ name: "Mars" }],
+        simulationMetaData: live ? { sessionID: "live" } : null,
+      }),
+    );
+    state = simulationReducer(state, appendChunkToBuffer(dummyChunkPayload()));
+    return simulationReducer(state, setIsPaused(false));
+  }
+
+  it("pauses at the last preset sample and replays the same buffer", () => {
+    let state = simulationReducer(playing(), setCurrentTimeStepIndex(4));
+    expect(state.timeState.isPaused).toBe(true);
+    expect(boundary(state)).toBe("complete");
+    const buffer = state.chunkBuffer;
+    state = simulationReducer(state, togglePause());
+    expect(state.chunkBuffer).toBe(buffer);
+    expect(state.timeState).toMatchObject({
+      currentTimeStepIndex: 0,
+      isPaused: false,
+    });
+    expect(boundary(state)).toBeNull();
+  });
+
+  it("allows seeking or reversing away from completion without restarting", () => {
+    const end = simulationReducer(playing(), setCurrentTimeStepIndex(4));
+    for (const action of [
+      setCurrentTimeStepIndex(2.5),
+      setSpeedMultiplier("decrease"),
+    ]) {
+      const paused = simulationReducer(end, action);
+      expect(boundary(paused)).toBeNull();
+      expect(
+        simulationReducer(paused, togglePause()).timeState.currentTimeStepIndex,
+      ).toBe(paused.timeState.currentTimeStepIndex);
+    }
+  });
+
+  it("stops at the start in reverse and plays forward without jumping", () => {
+    let state = simulationReducer(playing(), setCurrentTimeStepIndex(1.5));
+    state = simulationReducer(state, setSpeedMultiplier("decrease"));
+    state = simulationReducer(state, setCurrentTimeStepIndex(0));
+    expect(boundary(state)).toBe("start");
+    expect(state.timeState.isPaused).toBe(true);
+    state = simulationReducer(state, togglePause());
+    expect(state.timeState).toMatchObject({
+      isPaused: false,
+      speedMultiplier: 1,
+      currentTimeStepIndex: 0,
+    });
+    expect(
+      simulationReducer(state, setSpeedMultiplier("decrease")).timeState
+        .isPaused,
+    ).toBe(true);
+  });
+
+  it("distinguishes the earliest retained live sample from the original start", () => {
+    const state = playing(true);
+    const retained = simulationReducer(
+      {
+        ...state,
+        chunkBuffer: { ...state.chunkBuffer!, bufferStartTimestep: 42 },
+      },
+      setSpeedMultiplier("decrease"),
+    );
+    expect(boundary(retained)).toBe("earliest");
+    expect(retained.timeState.isPaused).toBe(true);
+    expect(
+      simulationReducer(retained, togglePause()).timeState.speedMultiplier,
+    ).toBe(1);
+  });
+
+  it("waits for a live chunk, honors manual pause and distinguishes session loss", () => {
+    const waiting = simulationReducer(
+      playing(true),
+      setCurrentTimeStepIndex(4),
+    );
+    expect(boundary(waiting)).toBe("buffering");
+    expect(waiting.timeState.isPaused).toBe(false);
+    const paused = simulationReducer(waiting, togglePause());
+    expect(boundary(paused)).toBeNull();
+    const expired = simulationReducer(waiting, expireSession());
+    expect(boundary(expired)).toBe("ended");
+    expect(expired.timeState.isPaused).toBe(true);
+    for (const state of [waiting, paused]) {
+      const next = simulationReducer(
+        state,
+        appendChunkToBuffer(dummyChunkPayload()),
+      );
+      expect(boundary(next)).toBeNull();
+      expect(next.timeState).toEqual(state.timeState);
+    }
+  });
+});
+
+describe("display frame availability", () => {
+  const load = (...names: string[]) =>
+    loadSimulation({
+      celestialBodyPropertiesList: names.map((name) => ({ name })),
+      simulationMetaData: null,
+    });
+  it("keeps a stored preference, falls back on resubmit and rejects unavailable frames", () => {
+    let state = simulationReducer(init(), setDisplayFrame("geo"));
+    state = simulationReducer(state, load("SUN", " Earth "));
+    expect(state.simulationParameters.displayFrame).toBe("geo");
+    state = simulationReducer(state, load("Sun", "Jupiter"));
+    expect(state.simulationParameters.displayFrame).toBe("helio");
+    state = simulationReducer(state, cycleDisplayFrame());
+    state = simulationReducer(state, setDisplayFrame("geo"));
+    expect(state.simulationParameters.displayFrame).toBe("helio");
+    state = simulationReducer(state, load("Sun", "Earth"));
+    expect(state.simulationParameters.displayFrame).toBe("geo");
+    state = simulationReducer(state, cycleDisplayFrame());
+    expect(state.simulationParameters.displayFrame).toBe("helio");
+  });
+  it("uses Earth alone when possible and the original simulation frame without either anchor", () => {
+    let state = simulationReducer(init(), load("Earth", "Moon"));
+    expect(state.simulationParameters.displayFrame).toBe("geo");
+    state = simulationReducer(state, load("Mars", "Phobos"));
+    expect(state.simulationParameters.displayFrame).toBe("native");
+    state = simulationReducer(state, load("Sun", "Earth"));
+    expect(state.simulationParameters.displayFrame).toBe("helio");
   });
 });
