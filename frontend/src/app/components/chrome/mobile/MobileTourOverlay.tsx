@@ -10,7 +10,7 @@ import {
   MOBILE_TOUR_STEPS,
   MOBILE_TOUR_SEEN_KEY,
 } from "@/app/constants/mobileTourSteps";
-import { MOBILE_DOCK_CLEARANCE } from "@/app/constants/mobileLayout";
+import { readPreference, writePreference } from "@/app/utils/preferences";
 import { MobileTourCard } from "./MobileTourCard";
 
 // Scene dim for welcome/done and for the build spotlight. Kept light so the
@@ -25,7 +25,7 @@ const SPOTLIGHT_SHADOW =
 
 function readSeen(): boolean {
   if (typeof window === "undefined") return true; // SSR: never show server-side
-  return window.localStorage.getItem(MOBILE_TOUR_SEEN_KEY) === "1";
+  return readPreference(MOBILE_TOUR_SEEN_KEY) === "1";
 }
 
 export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean }) {
@@ -75,7 +75,7 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
   // set-state-in-effect rule, and it covers every finish path (Next on the last
   // step, Skip, and the build-FAB latch above).
   useEffect(() => {
-    if (finished) window.localStorage.setItem(MOBILE_TOUR_SEEN_KEY, "1");
+    if (finished) writePreference(MOBILE_TOUR_SEEN_KEY, "1");
   }, [finished]);
 
   if (!active || !step || buildSheetOpen || typeof document === "undefined") return null;
@@ -107,7 +107,7 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
   // aligned to the spotlight's left and clamped into the viewport: below a
   // target in the top half of the screen (the rail), above one in the bottom
   // half (the build FAB), so the card never runs off an edge. Otherwise the
-  // card is centered, or docked above the collapsed control sheet peek.
+  // card is centered or sits below the rail, clear of the expanding dock.
   const CARD_MARGIN = 12;
   let cardWrap: CSSProperties;
   if (spotlight) {
@@ -125,9 +125,9 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
         : targetMid < window.innerHeight / 2
           ? { left, top: spotlight.top + spotlight.height + CARD_MARGIN }
           : { left, bottom: window.innerHeight - spotlight.top + CARD_MARGIN };
-  } else if (step.placement === "bottom") {
+  } else if (step.placement === "below-rail") {
     // CSS tracks orientation changes even when there is no spotlight.
-    cardWrap = { bottom: MOBILE_DOCK_CLEARANCE };
+    cardWrap = { top: "calc(var(--mobile-rail) + 8px)" };
   } else {
     cardWrap = { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
   }
@@ -163,7 +163,7 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
 
       <div
         className={
-          !spotlight && step.placement === "bottom"
+          !spotlight && step.placement === "below-rail"
             ? "fixed mobile-gesture-lesson"
             : "fixed"
         }

@@ -31,9 +31,7 @@ export function FrameCompass() {
         : "var(--color-body-earth)";
 
   return (
-    <div
-      className="pointer-events-auto absolute top-[148px] left-6 w-24"
-    >
+    <div className="pointer-events-auto relative w-24 shrink-0">
       <span className="absolute top-1.5 right-1.5 z-10">
         <InfoTooltip label="What is the frame?" placement="below">
           {canCycle

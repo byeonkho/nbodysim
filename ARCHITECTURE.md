@@ -82,6 +82,8 @@ The scanner works on incoming samples and carries pair trends across transfers. 
 
 The scrubber reads a stable list of retained markers. A separate sorted queue holds events awaiting narration. Each append merges new detections with the unconsumed suffix and prunes evicted events, including late confirmations. An ordinary playback tick checks the next event in O(1). When playback crosses events, a binary search finds the last eligible one and a single Redux action adds at most 200 rows. Rewinding leaves previously narrated events consumed. See the [seek measurements](docs/simulation-quality-review.md#phase-2-results).
 
+The event log retains the latest 200 entries across all filters. Rows with a retained target are buttons that support pointer and keyboard seeking. Older rows lose their seek action when their samples leave the buffer or a new run starts.
+
 The scrubber groups events by available width. A dot seeks directly. A numbered marker opens the individual events in time order. Each choice retains its fractional index and uses the UTC date of the preceding or coincident saved snapshot, matching the playback clock. Mobile reserves a separate row of 44-pixel-wide targets above the seek track.
 
 ### Global simulation admission
@@ -157,7 +159,7 @@ Two consequences ride along. The DE-440 reference track for the drift overlay be
 Decisions made during the Tailwind + Radix + shadcn migration that shape what's on screen now:
 
 1. **Body selector composition.** Catalog expanded to 40: Sun + 8 planets + 22 moons (Earth's Moon + the 21 major moons, see the "Major moons" architecture decision and #17 below) + 5 dwarf planets / large main-belt asteroids (Pluto, Ceres, Vesta, Pallas, Hygiea) + 4 named near-Earth asteroids (Eros, Apophis, Bennu, Ryugu). The configure drawer groups bodies into three sections (Planets / Dwarf planets / Near-Earth asteroids), with moons nested under their parent body within each section. Default selection is Sun + 8 planets + Earth's Moon (10 bodies) so a first-run sim doesn't fan out a pile of Horizons fetches on submit; the other moons and all minor bodies are explicitly opt-in via the drawer. N-body framing remains a feature, not a footnote.
-2. **Camera.** Desktop starts in the top-down view and offers free orbit. Mobile uses free orbit. A perspective view offset centers the orbit target in the area between the body rail, playback controls and inspector. The same projection drives drawing, label placement and pointer picking.
+2. **Camera.** Desktop defaults to the top-down view and offers free orbit. The mobile renderer uses free orbit without changing the desktop preference. Camera, frame and tour preferences use browser storage when available. A failed read uses the default and a failed write leaves the current choice in effect. A perspective view offset centers the orbit target in the area between the body rail, playback controls and inspector. The same projection drives drawing, label placement and pointer picking.
 3. **Scale terminology.** The two scale presets are labeled **Real** and **Stylized** (see decision 16); Stylized is backed by real logarithmic distance compression.
 4. **Display frame switching happens in the renderer.** Switching between the Sun and Earth changes the pivot without a new request or buffer reset. The integration frame is chosen at launch.
 5. **Step accept %.** Hide row entirely for fixed-step integrators (Euler, RK4); show only for DP853.

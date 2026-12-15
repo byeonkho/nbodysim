@@ -44,10 +44,10 @@ export const FPS_COPY =
 // ── Timeline ──────────────────────────────────────────────────────────
 
 export const TIMELINE_STEPS_COPY =
-  "The whole stretch of time the simulation has worked out, divided into evenly spaced moments you can jump between. Click or drag the bar to jump to a moment. A dot marks one event. A number opens a list of nearby events.";
+  "The timeline shows the saved moments you can still visit. In a live run, older moments can drop off as new ones arrive. Click or drag the bar to jump to a moment. A dot marks one event. A number opens a list of nearby events.";
 
 export const TPLUS_COPY =
-  "How much time has passed inside the simulation since its start, counted in days. The start itself is a fixed reference moment astronomers use, at the very beginning of the year 2000.";
+  "The number of whole days before or after J2000, a fixed point in time on January 1, 2000. Your simulation can start on a different date.";
 
 // ── Body card sections ────────────────────────────────────────────────
 

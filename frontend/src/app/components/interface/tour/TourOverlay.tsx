@@ -10,7 +10,11 @@ import {
   showStep,
 } from "@/app/store/slices/TourSlice";
 import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
-import { selectEventPickerOpen, selectInfoPanelCollapsed } from "@/app/store/slices/UISlice";
+import {
+  selectEventLogCollapsed,
+  selectEventPickerOpen,
+  selectInfoPanelCollapsed,
+} from "@/app/store/slices/UISlice";
 import {
   selectActiveBodyName,
   selectCanCycleFrame,
@@ -48,6 +52,7 @@ function Walkthrough({
   const drift = useSelector(selectOverlayEnabled);
   const picking = useSelector(selectEventPickerOpen);
   const collapsed = useSelector(selectInfoPanelCollapsed);
+  const logCollapsed = useSelector(selectEventLogCollapsed);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   const { steps, planet } = buildTour(bodies ?? [], canCycle);
@@ -146,7 +151,10 @@ function Walkthrough({
   const pad = 6;
   const width = 360;
   const gap = 16;
-  const position: React.CSSProperties = !rect
+  // A lesson below Frame can cover the log or reach the playback buttons.
+  const centerFrameLesson =
+    step.id === "frame" && (!logCollapsed || window.innerHeight < 600);
+  const position: React.CSSProperties = !rect || centerFrameLesson
     ? { left: "50%", top: "50%", transform: "translate(-50%, -50%)" }
     : {
         left: Math.max(

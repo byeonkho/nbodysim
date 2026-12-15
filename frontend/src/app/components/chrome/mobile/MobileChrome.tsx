@@ -1,12 +1,8 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import type { AppDispatch } from "@/app/store/Store";
-import {
-  setCameraPreset,
-  selectIsBodyActive,
-} from "@/app/store/slices/SimulationSlice";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { useSelector } from "react-redux";
+import { selectIsBodyActive } from "@/app/store/slices/SimulationSlice";
 import type { SceneBounds } from "@/app/utils/labelLayout";
 import { MobileControlSheet } from "./MobileControlSheet";
 import { MobileBodySheet } from "./MobileBodySheet";
@@ -23,7 +19,6 @@ export function MobileChrome({
   const dockRef = useRef<HTMLElement>(null);
   const buildRef = useRef<HTMLButtonElement>(null);
   const [details, setDetails] = useState<HTMLDivElement | null>(null);
-  const dispatch = useDispatch<AppDispatch>();
   const [setupOpen, setSetupOpen] = useState(false);
   const isBodyActive = useSelector(selectIsBodyActive);
   // The build FAB rides the control sheet's top edge (rendered by the sheet so
@@ -61,14 +56,6 @@ export function MobileChrome({
     measure();
     return () => observer.disconnect();
   }, [details, isBodyActive, onBounds, showFab]);
-
-  useEffect(() => {
-    // Mobile is free-camera only (the top-down preset is cut on mobile, and the
-    // slice default is "top-down"), so force "free" on mount regardless of any
-    // prior desktop preset. First-load autorun now lives in FirstMountAutorun,
-    // rendered once by Layout for both chromes.
-    dispatch(setCameraPreset("free"));
-  }, [dispatch]);
 
   return (
     <>

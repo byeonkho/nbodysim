@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from "@/app/utils/preferences";
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store/Store";
 import type { TourStepId } from "@/app/constants/tourSteps";
@@ -5,21 +6,7 @@ import type { TourStepId } from "@/app/constants/tourSteps";
 const TOUR_SEEN_STORAGE_KEY = "spacesim.tourSeen";
 
 export function readTourSeen(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(TOUR_SEEN_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeTourSeen(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(TOUR_SEEN_STORAGE_KEY, "1");
-  } catch {
-    // private mode / storage disabled — non-fatal
-  }
+  return readPreference(TOUR_SEEN_STORAGE_KEY) === "1";
 }
 
 interface TourState {
@@ -48,7 +35,7 @@ export const { startTour, showStep } = tourSlice.actions;
 
 // Both skipping and completing the guided run count as a visit.
 export function finishTour() {
-  writeTourSeen();
+  writePreference(TOUR_SEEN_STORAGE_KEY, "1");
   return tourSlice.actions.closeTour();
 }
 

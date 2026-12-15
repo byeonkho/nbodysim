@@ -155,7 +155,10 @@ const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
   const activeBodyName: string | null = useSelector(selectActiveBodyName);
   const isBodyActive: boolean = useSelector(selectIsBodyActive);
   const simulationScale: SimulationScale = useSelector(selectSimulationScale);
-  const cameraPreset: CameraPreset = useSelector(selectCameraPreset);
+  // Mobile supplies scene bounds and always uses free orbit. Keep the
+  // desktop preference intact when the layout changes.
+  const desktopPreset = useSelector(selectCameraPreset);
+  const cameraPreset: CameraPreset = bounds ? "free" : desktopPreset;
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const { orbitDampingFactor } = useDevSettings();
   const store = useStore<RootState>();

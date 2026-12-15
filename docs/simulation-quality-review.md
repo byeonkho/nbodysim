@@ -11,7 +11,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 5 | Medium | Guided exploration | Verified locally |
 | 6 | High | Cross-feature regression and consistency | Verified locally |
 | 7 | High | Reference reliability and interaction edge cases | Verified locally |
-| 8 | High | Interface resilience and consistency | In progress |
+| 8 | High | Interface resilience and consistency | Verified locally |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -177,3 +177,13 @@ The combined review at `1036b81` found six issues in existing controls.
 6. Explain the J2000 day count. The default clip already reads T+8,921 days at the first snapshot.
 
 **Acceptance.** Repeat the storage, resizing, tour and dock scenarios in the browser. Verify keyboard seeking, event history limits and the time explanation. Check desktop and mobile screenshots and rerun the frontend regression suite.
+
+### Phase 8 results
+
+- The [preference checks](../frontend/e2e/journeys/interface-resilience.spec.ts) simulate blocked reads and quota errors in Chromium and WebKit. Visitors can skip the introduction and change frames in both layouts. Desktop camera changes still work. When storage is unavailable, a later visit can start with default settings and show the tour again.
+- Mobile uses free orbit while preserving the desktop camera setting. In a paused run, resizing from 1280 to 1279 pixels and back kept Top selected on desktop, including after a reload.
+- The expanded log shares a column with Frame and moves beside it on short screens. The browser check clicks Frame during the lesson at 1280 × 600, 1280 × 540 and 1280 × 720, then clicks it again outside the tour.
+- The [dense event check](../frontend/e2e/journeys/notable-events.spec.ts) verifies that Enter and Space seek to different retained events. The footer explains the shared 200-entry limit. The timeline explains that the day count is relative to January 1, 2000 and that a live run can drop older samples.
+- The gesture card sits below the body rail. With controls expanded, the canvas receives input at screen center at 568 × 320, 640 × 360 and 320 × 568. The 640 × 360 check simulates 44-pixel side insets and a 21-pixel bottom inset.
+
+Local verification passed the production build, lint, TypeScript, 499 frontend tests and all 60 applicable browser journeys with two workers. The suite skipped 30 viewport combinations by design. Chromium and WebKit screenshots confirmed the desktop log and tour placement, the day-count explanation and the compact mobile layouts. Physical phone gestures and cutout clearance remain unverified.

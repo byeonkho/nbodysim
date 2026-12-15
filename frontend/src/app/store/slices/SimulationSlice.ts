@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from "@/app/utils/preferences";
 import {
   createAction,
   createSelector,
@@ -132,14 +133,12 @@ const DISPLAY_FRAME_STORAGE_KEY = "spacesim.displayFrame";
 // only inside a useEffect, then dispatch setDisplayFrame / setCameraPreset
 // to reconcile the store. See PrefsHydrator.tsx.
 export function readStoredCameraPreset(): CameraPreset | null {
-  if (typeof window === "undefined") return null;
-  const stored = window.localStorage.getItem(CAMERA_PRESET_STORAGE_KEY);
+  const stored = readPreference(CAMERA_PRESET_STORAGE_KEY);
   return stored === "free" || stored === "top-down" ? stored : null;
 }
 
 export function readStoredDisplayFrame(): FramePreference | null {
-  if (typeof window === "undefined") return null;
-  const stored = window.localStorage.getItem(DISPLAY_FRAME_STORAGE_KEY);
+  const stored = readPreference(DISPLAY_FRAME_STORAGE_KEY);
   return stored === "geo" || stored === "helio" ? stored : null;
 }
 
@@ -229,9 +228,7 @@ function chooseFrame(state: SimulationState, frame: FramePreference) {
   ) {
     state.simulationParameters.displayFrame = frame;
   }
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(DISPLAY_FRAME_STORAGE_KEY, frame);
-  }
+  writePreference(DISPLAY_FRAME_STORAGE_KEY, frame);
 }
 
 interface AppendChunkPayload {
@@ -501,18 +498,14 @@ export const simulationSlice = createSlice({
           ? "free"
           : "top-down";
       state.simulationParameters.cameraPreset = next;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(CAMERA_PRESET_STORAGE_KEY, next);
-      }
+      writePreference(CAMERA_PRESET_STORAGE_KEY, next);
     },
     setCameraPreset: (
       state: SimulationState,
       action: PayloadAction<CameraPreset>,
     ) => {
       state.simulationParameters.cameraPreset = action.payload;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(CAMERA_PRESET_STORAGE_KEY, action.payload);
-      }
+      writePreference(CAMERA_PRESET_STORAGE_KEY, action.payload);
     },
     cycleDisplayFrame: (state: SimulationState) => {
       if (state.availableFrames !== "both") return;

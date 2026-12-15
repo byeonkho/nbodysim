@@ -135,6 +135,17 @@ body {
   --mobile-dock: calc(156px + var(--safe-bottom));
 }
 
+/* At short heights the log fits beside Frame with room to scroll its rows. */
+@media (max-height: 580px) {
+  .desktop-left {
+    flex-direction: row;
+  }
+  .desktop-left > :last-child {
+    align-self: flex-end;
+    max-height: 100%;
+  }
+}
+
 .mobile-stage {
   position: fixed;
   pointer-events: none;
@@ -180,7 +191,6 @@ body {
   }
   .mobile-gesture-lesson [role="dialog"] {
     width: min(244px, calc(50vw - var(--safe-left) - 24px));
-    padding: 12px;
   }
   .mobile-gesture-lesson .tour-progress {
     display: none;
@@ -224,5 +234,27 @@ body {
   }
   .mobile-view-options > div {
     margin-bottom: 0;
+  }
+}
+
+/* On short phones, keep the middle of the canvas available for gestures
+   with the controls open. Preserve the buttons' minimum touch height. */
+@media (max-height: 650px) {
+  .mobile-gesture-lesson [role="dialog"] {
+    padding: 8px;
+  }
+  .mobile-gesture-lesson .tour-actions {
+    margin-top: 6px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px),
+       (orientation: portrait) and (max-height: 650px) {
+  .mobile-view-options {
+    padding-bottom: 4px;
+  }
+  .mobile-view-options > div > button {
+    gap: 2px;
+    padding-block: 4px;
   }
 }

@@ -85,6 +85,17 @@ journey(
     await seek(0.01);
     await seek(0.99);
     expect(await rows.allTextContents()).toEqual(logged);
+    const position = () => page.evaluate(() => window.__playback!()!.index);
+    const before = await position();
+    await rows.last().focus();
+    await expect(rows.last()).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(position).toBeLessThan(before);
+    const earlier = await position();
+    await rows.first().press("Space");
+    await expect.poll(position).toBeGreaterThan(earlier);
+    await expect(page.getByText(/view all|last 60m/i)).toHaveCount(0);
+    await expect(page.getByText(/Keeps up to 200 entries/)).toBeVisible();
     await rows.first().click();
     await j.expectCanvasPainted();
     await j.screenshot("batched-log");

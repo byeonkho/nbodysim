@@ -97,14 +97,11 @@ const Layout: React.FC = () => {
                 simSetupActive={simSetupOpen}
               />
               <BodySelector />
-              <FrameCompass />
               <RightColumn />
 
-              {/* Event log — docked bottom-left, just above the timeline.
-                  Collapsible (collapsed by default); expands upward into the
-                  scene, capped so it scrolls internally rather than overrunning
-                  the top chrome. */}
-              <div className="pointer-events-auto absolute bottom-[160px] left-6 w-[316px]">
+              {/* Reserve space for both controls. Only the rows scroll. */}
+              <div className="desktop-left absolute top-[148px] bottom-[160px] left-6 flex flex-col items-start justify-between gap-3">
+                <FrameCompass />
                 <EventLogCard />
               </div>
 

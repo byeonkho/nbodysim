@@ -5,6 +5,7 @@ import {
   type EventFilter,
   type EventSeverity,
   type LogEvent,
+  MAX_EVENTS,
   selectEventFilter,
   selectFilteredEvents,
   setEventFilter,
@@ -36,11 +37,11 @@ export function EventLogCard() {
 
   return (
     <div
-      className={`glass flex flex-col p-0 ${collapsed ? "" : "max-h-[40vh]"}`}
+      className={`glass pointer-events-auto flex min-h-0 w-[316px] flex-col p-0 ${collapsed ? "" : "max-h-[40dvh]"}`}
       style={{ borderRadius: 14 }}
     >
       <div
-        className={`flex items-center justify-between px-4 pt-3 pb-2.5 ${
+        className={`flex shrink-0 items-center justify-between px-4 pt-3 pb-2.5 ${
           collapsed ? "" : "border-b border-white/[0.06]"
         }`}
       >
@@ -100,9 +101,8 @@ export function EventLogCard() {
               events.map((e) => <EventRow key={e.id} event={e} />)
             )}
           </div>
-          <div className="text-subdim flex justify-between border-t border-white/[0.06] px-4 py-2 font-mono text-[10px]">
-            <span>last 60m</span>
-            <span className="text-dim cursor-pointer">view all →</span>
+          <div className="text-subdim shrink-0 border-t border-white/[0.06] px-4 py-2 font-mono text-[10px]">
+            Keeps up to {MAX_EVENTS} entries across all filters
           </div>
         </>
       )}
@@ -121,24 +121,32 @@ function EventRow({ event }: { event: LogEvent }) {
   const seekLocalIndex = eventSeekLocalIndex(event, bufferStart, total);
   const seekable = seekLocalIndex !== null;
 
-  const onClick = seekable
-    ? () => dispatch(setCurrentTimeStepIndex(seekLocalIndex))
-    : undefined;
+  const Row = seekable ? "button" : "div";
 
   return (
-    <div
+    <Row
       className={[
-        "flex items-baseline gap-2.5 px-4 py-[5px]",
-        seekable ? "cursor-pointer hover:bg-white/[0.04]" : "",
-      ].filter(Boolean).join(" ")}
-      onClick={onClick}
-      role={seekable ? "button" : undefined}
+        "flex w-full items-baseline gap-2.5 px-4 py-[5px] text-left",
+        seekable
+          ? "cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/10 focus-visible:outline-offset-[-2px]"
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      type={seekable ? "button" : undefined}
+      onClick={
+        seekable
+          ? () => dispatch(setCurrentTimeStepIndex(seekLocalIndex))
+          : undefined
+      }
       title={seekable ? "Jump to this moment" : undefined}
     >
       <span className="text-subdim tabular min-w-[54px] font-mono text-[10px]">
         {time}
       </span>
-      <span className={`h-[5px] w-[5px] flex-shrink-0 self-center rounded-full ${dotClass}`} />
+      <span
+        className={`h-[5px] w-[5px] flex-shrink-0 self-center rounded-full ${dotClass}`}
+      />
       <span
         className={[
           "flex-1 text-[11.5px] leading-[1.5] tracking-[-0.005em]",
@@ -147,7 +155,7 @@ function EventRow({ event }: { event: LogEvent }) {
       >
         {event.message}
       </span>
-    </div>
+    </Row>
   );
 }
 
