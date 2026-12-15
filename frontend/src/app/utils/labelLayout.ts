@@ -28,8 +28,8 @@ export const labelTransforms = [
   "translate(calc(-100% - 24px), -50%)",
 ];
 
-// Each label gets four nearby slots. Reserve the controls, reticle and other body
-// centers, then give priority to the hovered body and the Earth/Moon pair.
+// Reserve the controls, reticle and already placed text. A passing body
+// can cross the text without making the label switch sides.
 // The caller reuses the same boxes on every frame. No DOM reads or sorting.
 export function placeLabels(
   boxes: LabelBox[],
@@ -87,17 +87,12 @@ export function placeLabels(
         let blocked = false;
         for (let j = 0; j < boxes.length; j++) {
           const other = boxes[j];
-          if (other === b || !other.width) continue;
           if (
-            (other.x > left - 9 &&
-              other.x < right + 9 &&
-              other.y > top - 9 &&
-              other.y < bottom + 9) ||
-            (other.placement >= 0 &&
-              left < other.left + other.width + 6 &&
-              right + 6 > other.left &&
-              top < other.top + other.height + 5 &&
-              bottom + 5 > other.top)
+            other.placement >= 0 &&
+            left < other.left + other.width + 6 &&
+            right + 6 > other.left &&
+            top < other.top + other.height + 5 &&
+            bottom + 5 > other.top
           ) {
             blocked = true;
             break;

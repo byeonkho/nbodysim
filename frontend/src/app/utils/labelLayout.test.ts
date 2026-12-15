@@ -32,18 +32,23 @@ describe("screen label layout", () => {
     placeLabels(dense, bounds, null);
     expect(dense[3].placement).toBe(0);
   });
-  it("respects the rail, detail panel, nearby bodies and reticle", () => {
-    const labels = [
-      box(32, 49),
-      box(160, 341),
-      box(36, 355),
-      box(),
-      box(161, 147),
-    ];
+  it("keeps a label in place as another body crosses its text", () => {
+    const target = box();
+    const crossing = box(80, 140);
+    const labels = [target, crossing];
+    for (const x of [80, 126, 160, 194, 240]) {
+      crossing.x = x;
+      placeLabels(labels, bounds, null);
+      expect(target.placement).toBe(0);
+      expect(crossing.placement).toBe(0);
+    }
+  });
+  it("respects the rail, detail panel and reticle", () => {
+    const labels = [box(32, 49), box(160, 341), box(36, 355), box()];
     placeLabels(labels, bounds, {
       left: 120,
-      right: 210,
-      top: 195,
+      right: 180,
+      top: 140,
       bottom: 250,
     });
     expect(labels.map((b) => b.placement).slice(0, 3)).toEqual([1, 0, -1]);
