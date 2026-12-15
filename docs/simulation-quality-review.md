@@ -9,6 +9,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 3 | High | Playback controls, frames and accuracy language | Verified locally |
 | 4 | High | Scene and mobile legibility | Verified locally, physical phone pending |
 | 5 | Medium | Guided exploration | Verified locally |
+| 6 | High | Cross-feature regression and consistency | In progress |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -116,3 +117,17 @@ Desktop autorun can skip the introduction and setup. Guide visitors from explori
 - The [mobile check](../frontend/e2e/journeys/mobile-build-step-tap.spec.ts) opens and closes Earth’s details, verifies that the canvas can receive input during the gesture lesson and taps the highlighted Build button.
 
 Local verification passed 480 frontend tests, the production build, lint, TypeScript and all 43 applicable browser journeys. The suite skipped 19 viewport combinations by design. Mobile verification used headless WebKit.
+
+## Phase 6. Cross-feature regression and consistency
+
+The combined review of phases 1–5 at `2bd61c1` found seven issues in existing features.
+
+1. Clear stale distances and label placement when a replacement run omits the previous parent.
+2. Keep exact Drift comparisons available at high speeds in either direction. At 16×, 15 of 25 sampled readouts were blank.
+3. Keep the event picker usable during the timeline lesson and restore the lesson on dismissal.
+4. Reconcile reverse playback at the start when the first live chunk arrives.
+5. Keep the mobile Build spotlight and lesson aligned as the control dock moves.
+6. Match inspector guidance and the tour to the available reference bodies and orbital measurements.
+7. Count a solar closest approach and the corresponding perihelion once. The default clip had 30 duplicates and NEOs had 20.
+
+**Acceptance.** Repeat the failing scenarios with browser or automated regression checks. Preserve fractional seeks, exact snapshot comparisons, offline preset playback and live buffering. Check desktop and mobile screenshots and record remaining limits.
