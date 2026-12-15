@@ -99,6 +99,7 @@ export async function runStaticClip(
         frame: manifest.params.frame,
         integrator: manifest.params.integrator,
         timeStepUnit: manifest.params.timeStepUnit,
+        effectiveStepSeconds: manifest.params.effectiveStepSeconds,
         fidelityBucket: manifest.params.fidelityBucket,
       }),
     );

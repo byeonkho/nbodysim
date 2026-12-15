@@ -40,7 +40,7 @@ const ORBIT_BRIGHTNESS = 0.35;
  * Distinct from <Trail/>: the trail is time-domain (where the body has
  * been); the orbit is geometry-domain (the ellipse the body would trace
  * forever if all other bodies' gravity vanished right now). Recomputed
- * each render frame from the latest state vector + parent's µ — small
+ * each render frame from the latest state vector + pair's µ — small
  * N-body perturbations in the sim cause the ellipse to slowly osculate
  * frame-to-frame.
  */
@@ -109,7 +109,7 @@ const OrbitPath: React.FC<OrbitPathProps> = ({
     };
   }, [lineObject]);
 
-  // Cached chunk-buffer indices and parent µ — resolved once on first
+  // Cached chunk-buffer indices and pair µ — resolved once on first
   // valid buffer, O(1) per frame thereafter.
   const bodyIndexRef = useRef<number>(-1);
   const parentIndexRef = useRef<number>(-1);
@@ -177,7 +177,7 @@ const OrbitPath: React.FC<OrbitPathProps> = ({
       resolvedBufferRef.current = buffer;
     }
 
-    // Lazy-resolve body / parent indices and parent µ on the first valid
+    // Lazy-resolve body / parent indices and pair µ on the first valid
     // buffer. One-shot scan; frames thereafter are O(1) lookups.
     if (bodyIndexRef.current === -1) {
       const target = bodyName.toUpperCase();
@@ -209,7 +209,7 @@ const OrbitPath: React.FC<OrbitPathProps> = ({
         (p: CelestialBodyProperties) =>
           p.name?.toUpperCase() === parentName,
       );
-      muRef.current = parentProps?.mu ?? 0;
+      muRef.current = bodyProps?.orbitalMu ?? parentProps?.mu ?? 0;
     }
 
     if (parentIndexRef.current < 0 || muRef.current <= 0) {

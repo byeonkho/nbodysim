@@ -1,14 +1,13 @@
 import type { Vector3Simple } from "@/app/store/slices/SimulationSlice";
 
 export interface DriftMetrics {
-  km: number;       // straight-line separation predicted↔truth
-  angleDeg: number; // angular separation as seen from the frame origin (the Sun)
+  km: number; // straight-line separation predicted↔truth
+  angleDeg: number | null; // no direction at the frame origin
 }
 
 /**
  * Physical drift between the integrator's predicted position and the true
- * position, both Sun-relative metres in the session frame. Frame-independent
- * (a difference of two Sun-relative vectors), so it needs no pivot/scale.
+ * position, both in metres in the same frame. No display pivot or scale is applied.
  */
 export function driftMetrics(
   predicted: Vector3Simple,
@@ -21,9 +20,10 @@ export function driftMetrics(
 
   const pMag = Math.hypot(predicted.x, predicted.y, predicted.z);
   const tMag = Math.hypot(truth.x, truth.y, truth.z);
-  let angleDeg = 0;
+  let angleDeg: number | null = null;
   if (pMag > 0 && tMag > 0) {
-    const dot = predicted.x * truth.x + predicted.y * truth.y + predicted.z * truth.z;
+    const dot =
+      predicted.x * truth.x + predicted.y * truth.y + predicted.z * truth.z;
     // Clamp for floating-point safety before acos.
     const cos = Math.min(1, Math.max(-1, dot / (pMag * tMag)));
     angleDeg = (Math.acos(cos) * 180) / Math.PI;

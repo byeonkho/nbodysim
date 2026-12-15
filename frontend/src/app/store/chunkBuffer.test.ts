@@ -92,10 +92,10 @@ describe("selectBufferByteBudget", () => {
 
 describe("computeBufferCapacity", () => {
   it("derives capacity from byte budget and body count", () => {
-    // 12 MiB / (9 bodies × 48 bytes) = 29,127 floor
-    expect(computeBufferCapacity(9, BUFFER_BYTE_BUDGETS.lowMem)).toBe(29_127);
-    // 48 MiB / (9 bodies × 48 bytes) = 116,508 floor
-    expect(computeBufferCapacity(9, BUFFER_BYTE_BUDGETS.default)).toBe(116_508);
+    // Each sample stores 48 bytes per body and 20 bytes across the clock and energy arrays.
+    expect(computeBufferCapacity(9, BUFFER_BYTE_BUDGETS.lowMem)).toBe(27_838);
+    expect(computeBufferCapacity(9, BUFFER_BYTE_BUDGETS.default)).toBe(111_353);
+    expect(computeBufferCapacity(40, BUFFER_BYTE_BUDGETS.lowMem)).toBe(6486);
   });
 
   it("scales inversely with body count", () => {
@@ -612,4 +612,30 @@ describe("clipFitsClientBudget", () => {
   it("rejects a 6-chunk 40-body clip on a lowMem budget", () => {
     expect(clipFitsClientBudget(40, 6, 1_000, LOW_MEM)).toBe(false);
   });
+});
+
+it("drops only the overflow and shifts all sample arrays together", () => {
+  const buffer = createChunkBuffer(["A"], 7);
+  const append = (start: number, count: number) => {
+    const times = makeChunkTimestamps(count, start);
+    return appendChunk(
+      buffer,
+      makeChunkPositions(1, count, start * 6),
+      times,
+      Float32Array.from(times),
+      count,
+      null,
+      null,
+      times.map((t) => 1000 + t),
+    );
+  };
+  expect(append(0, 5)).toBe(0);
+  expect(append(5, 3)).toBe(1);
+  expect(append(8, 4)).toBe(4);
+  for (let i = 0; i < 7; i++) {
+    expect(buffer.timestamps[i]).toBe(i + 5);
+    expect(buffer.positions[i * 6]).toBe((i + 5) * 6);
+    expect(buffer.deltaERelative[i]).toBe(i + 5);
+    expect(buffer.referenceEpochs![i]).toBe(i + 1005);
+  }
 });

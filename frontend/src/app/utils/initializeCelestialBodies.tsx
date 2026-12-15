@@ -4,6 +4,11 @@ import {
 } from "./simulationLaunch";
 import { AppDispatch } from "@/app/store/Store";
 import { isCurrentLaunch, currentLaunchSignal } from "@/app/store/launchEpoch";
+import {
+  computeBufferCapacity,
+  maxLiveChunkSamples,
+  selectBufferByteBudget,
+} from "@/app/store/chunkBuffer";
 import { loadSimulation } from "@/app/store/slices/SimulationSlice";
 import { resetChunkRetry } from "@/app/store/middleware/simulationRequestThunk";
 import { setErrorMessage } from "@/app/store/slices/RequestSlice";
@@ -64,6 +69,16 @@ export const initializeCelestialBodies = async (
   const signal = currentLaunchSignal();
   let loaded = false;
   try {
+    // Pin the launch budget across retries, rotation and first-chunk arrival.
+    const bufferByteBudget = selectBufferByteBudget();
+    const capacity = computeBufferCapacity(
+      requestBody.celestialBodyNames?.length ?? 0,
+      bufferByteBudget,
+    );
+    const body: InitializeRequest = {
+      ...requestBody,
+      maxChunkSamples: maxLiveChunkSamples(capacity),
+    };
     const maxAttempts = RETRY_DELAYS_MS.length + 1;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -74,7 +89,7 @@ export const initializeCelestialBodies = async (
           method: "POST",
           signal,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(requestBody),
+          body: JSON.stringify(body),
         });
 
         if (!isCurrentLaunch(epoch)) return false;
@@ -90,7 +105,11 @@ export const initializeCelestialBodies = async (
               celestialBodyPropertiesList:
                 data.celestialBodyPropertiesList ?? [],
               simulationMetaData: data.simulationMetaData
-                ? { sessionID: data.simulationMetaData.sessionID ?? "" }
+                ? {
+                    bufferByteBudget,
+                    sessionID: data.simulationMetaData.sessionID ?? "",
+                    effectiveStepSeconds: data.simulationMetaData.effectiveStepSeconds,
+                  }
                 : null,
             }),
           );

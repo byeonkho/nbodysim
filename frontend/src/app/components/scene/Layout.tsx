@@ -2,6 +2,7 @@
 
 import React, { useState, useSyncExternalStore } from "react";
 
+import type { SceneBounds } from "@/app/utils/labelLayout";
 import Scene from "@/app/components/scene/Scene";
 import { E2eSceneProbe } from "@/app/components/scene/E2eSceneProbe";
 import FirstLoadSpinner from "@/app/components/interface/misc/FirstLoadSpinner";
@@ -34,6 +35,7 @@ const Layout: React.FC = () => {
   );
 
   const isMobile = useIsMobile();
+  const [bounds, setBounds] = useState<SceneBounds | null>(null);
 
   if (graphicsAvailable === false) {
     return (
@@ -52,7 +54,7 @@ const Layout: React.FC = () => {
   }
 
   return (
-    <div className="flex w-screen h-screen overflow-hidden">
+    <div className="flex w-screen h-dvh overflow-hidden">
       <div className="grow relative overflow-hidden">
         {/* Load-time background fallback — visible only during the brief
             gap before the skybox JPG loads (Skybox.tsx mounts the texture
@@ -76,7 +78,7 @@ const Layout: React.FC = () => {
             background: `url("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QDMRXhpZgAASUkqAFgAAABPcGVuSW1hZ2VJTyAzLjEuMTMuMSA6IDdGOTYwOTMxNkY4ODM2QkFBRDBEMTY1NjM2MEIyMDZGMzE3OUE3OTAASAAAAAEAAABIAAAAAQAAAAQAMQECAEAAAAAIAAAAGgEFAAEAAABIAAAAGwEFAAEAAABQAAAAaYcEAAEAAACOAAAAAAAAAAQAAJAHAAQAAAAwMjMwAZEHAAQAAAABAgMAAKAHAAQAAAAwMTAwAaADAAEAAAABAAAAAAAAAP/bAEMACgcHCAcGCggICAsKCgsOGBAODQ0OHRUWERgjHyUkIh8iISYrNy8mKTQpISIwQTE0OTs+Pj4lLkRJQzxINz0+O//bAEMBCgsLDg0OHBAQHDsoIig7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7O//AABEIACAAQAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APHM04DNNFTRp3oAQJTgg7mmu2DTN5pATeTkcGmNGVoSQg9assA8WaAKRpM05xg0ymBKsZJ6VOwCR4709p48cLVd33GgCJjzTaewHakxQACrloVY7W6GqYFSI+00gJ7m22sdvIqsYyO1XFuhtwwzQZYT1WgZ/9k=") center/cover, var(--color-space)`,
           }}
         >
-          <Scene onGraphicsChange={setGraphicsAvailable} />
+          <Scene bounds={isMobile ? bounds : null} onGraphicsChange={setGraphicsAvailable} />
           {process.env.NEXT_PUBLIC_E2E === "1" && <E2eSceneProbe />}
         </div>
 
@@ -87,7 +89,7 @@ const Layout: React.FC = () => {
           <FirstLoadSpinner />
 
           {isMobile ? (
-            <MobileChrome />
+            <MobileChrome onBounds={setBounds} />
           ) : (
             <>
               <TopStatusStrip
@@ -95,14 +97,11 @@ const Layout: React.FC = () => {
                 simSetupActive={simSetupOpen}
               />
               <BodySelector />
-              <FrameCompass />
               <RightColumn />
 
-              {/* Event log — docked bottom-left, just above the timeline.
-                  Collapsible (collapsed by default); expands upward into the
-                  scene, capped so it scrolls internally rather than overrunning
-                  the top chrome. */}
-              <div className="pointer-events-auto absolute bottom-[160px] left-6 w-[316px]">
+              {/* Reserve space for both controls. Only the rows scroll. */}
+              <div className="desktop-left absolute top-[148px] bottom-[160px] left-6 flex flex-col items-start justify-between gap-3">
+                <FrameCompass />
                 <EventLogCard />
               </div>
 
@@ -110,7 +109,9 @@ const Layout: React.FC = () => {
 
               <SimSetupModal open={simSetupOpen} onOpenChange={setSimSetupOpen} />
 
-              <TourOverlay simSetupOpen={simSetupOpen} />
+              {!simSetupOpen && (
+                <TourOverlay onOpenSetup={() => setSimSetupOpen(true)} />
+              )}
             </>
           )}
 

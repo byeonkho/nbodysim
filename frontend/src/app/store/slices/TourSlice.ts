@@ -1,84 +1,44 @@
+import { readPreference, writePreference } from "@/app/utils/preferences";
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store/Store";
-import { PHASE1_STEPS, PHASE2_STEPS } from "@/app/constants/tourSteps";
+import type { TourStepId } from "@/app/constants/tourSteps";
 
 const TOUR_SEEN_STORAGE_KEY = "spacesim.tourSeen";
 
 export function readTourSeen(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(TOUR_SEEN_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
+  return readPreference(TOUR_SEEN_STORAGE_KEY) === "1";
 }
 
-function writeTourSeen(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(TOUR_SEEN_STORAGE_KEY, "1");
-  } catch {
-    // private mode / storage disabled — non-fatal
-  }
+interface TourState {
+  step: TourStepId | null;
 }
 
-export type TourStatus = "idle" | "phase1" | "awaitingRun" | "phase2" | "done";
+const initialState: TourState = { step: null };
 
-export interface TourState {
-  status: TourStatus;
-  stepIndex: number;
-}
-
-const initialState: TourState = { status: "idle", stepIndex: 0 };
-
-export const tourSlice = createSlice({
+const tourSlice = createSlice({
   name: "tour",
   initialState,
   reducers: {
-    startTour: (
-      state,
-      action: PayloadAction<{ atPhase2?: boolean } | undefined>,
-    ) => {
-      state.status = action.payload?.atPhase2 ? "phase2" : "phase1";
-      state.stepIndex = 0;
+    startTour: (state) => {
+      state.step = "welcome";
     },
-    nextStep: (state) => {
-      const len =
-        state.status === "phase1" ? PHASE1_STEPS.length : PHASE2_STEPS.length;
-      state.stepIndex = Math.min(state.stepIndex + 1, len - 1);
+    showStep: (state, action: PayloadAction<TourStepId>) => {
+      if (state.step) state.step = action.payload;
     },
-    prevStep: (state) => {
-      state.stepIndex = Math.max(state.stepIndex - 1, 0);
-    },
-    enterAwaitingRun: (state) => {
-      state.status = "awaitingRun";
-    },
-    resumePhase2: (state) => {
-      state.status = "phase2";
-      state.stepIndex = 0;
-    },
-    skipTour: (state) => {
-      state.status = "done";
-      writeTourSeen();
-    },
-    finishTour: (state) => {
-      state.status = "done";
-      writeTourSeen();
+    closeTour: (state) => {
+      state.step = null;
     },
   },
 });
 
-export const {
-  startTour,
-  nextStep,
-  prevStep,
-  enterAwaitingRun,
-  resumePhase2,
-  skipTour,
-  finishTour,
-} = tourSlice.actions;
+export const { startTour, showStep } = tourSlice.actions;
 
-export const selectTourStatus = (s: RootState) => s.tour.status;
-export const selectTourStepIndex = (s: RootState) => s.tour.stepIndex;
+// Both skipping and completing the guided run count as a visit.
+export function finishTour() {
+  writePreference(TOUR_SEEN_STORAGE_KEY, "1");
+  return tourSlice.actions.closeTour();
+}
+
+export const selectTourStep = (s: RootState) => s.tour.step;
 
 export default tourSlice.reducer;

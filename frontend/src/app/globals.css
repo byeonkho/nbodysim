@@ -123,3 +123,138 @@ body {
   color: var(--color-text);
   font-family: var(--font-sans);
 }
+
+/* The collapsed dock includes the toggle, transport and bottom safe area.
+   The scene measures this same space so the camera clears the inspector. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --mobile-rail: calc(58px + var(--safe-top));
+  --mobile-dock: calc(156px + var(--safe-bottom));
+}
+
+/* At short heights the log fits beside Frame with room to scroll its rows. */
+@media (max-height: 580px) {
+  .desktop-left {
+    flex-direction: row;
+  }
+  .desktop-left > :last-child {
+    align-self: flex-end;
+    max-height: 100%;
+  }
+}
+
+.mobile-stage {
+  position: fixed;
+  pointer-events: none;
+  inset: var(--mobile-rail) var(--safe-right) var(--mobile-dock) var(--safe-left);
+}
+
+.mobile-rail {
+  height: var(--mobile-rail);
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+}
+
+.mobile-dock {
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.mobile-dock-toggle {
+  height: 32px;
+  margin-bottom: 2px;
+}
+.mobile-transport {
+  height: calc(var(--mobile-dock) - var(--safe-bottom) - 35px);
+  padding: 10px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.mobile-details {
+  background: rgba(16, 18, 26, 0.9);
+  left: 0;
+  right: 0;
+  max-height: min(47dvh, calc(100dvh - var(--mobile-rail) - var(--mobile-dock) - 134px));
+  padding: 0 calc(var(--safe-right) + 18px) 12px calc(var(--safe-left) + 18px);
+}
+
+.mobile-gesture-lesson {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .mobile-gesture-lesson {
+    left: calc(var(--safe-left) + 12px);
+    transform: none;
+  }
+  .mobile-gesture-lesson [role="dialog"] {
+    width: min(244px, calc(50vw - var(--safe-left) - 24px));
+  }
+  .mobile-gesture-lesson .tour-progress {
+    display: none;
+  }
+  :root {
+    --mobile-rail: calc(48px + var(--safe-top));
+    --mobile-dock: calc(92px + var(--safe-bottom));
+  }
+  .mobile-dock-toggle {
+    margin-bottom: 0;
+  }
+  .mobile-transport {
+    height: 59px;
+    flex-direction: row;
+    align-items: center;
+    gap: 22px;
+    padding: 6px 78px 6px 18px;
+  }
+  .mobile-details {
+    left: auto;
+    width: clamp(256px, 38vw, 340px);
+    right: var(--safe-right);
+    top: calc(var(--mobile-rail) + 6px);
+    max-height: none;
+    padding-inline: 14px;
+    border-radius: var(--radius-dock);
+  }
+  .mobile-details [data-vaul-handle] {
+    margin-block: 5px;
+  }
+  .mobile-details dl {
+    margin-top: 8px;
+    row-gap: 6px;
+    font-size: 12px;
+  }
+  .mobile-view-options {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .mobile-view-options > div {
+    margin-bottom: 0;
+  }
+}
+
+/* On short phones, keep the middle of the canvas available for gestures
+   with the controls open. Preserve the buttons' minimum touch height. */
+@media (max-height: 650px) {
+  .mobile-gesture-lesson [role="dialog"] {
+    padding: 8px;
+  }
+  .mobile-gesture-lesson .tour-actions {
+    margin-top: 6px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px),
+       (orientation: portrait) and (max-height: 650px) {
+  .mobile-view-options {
+    padding-bottom: 4px;
+  }
+  .mobile-view-options > div > button {
+    gap: 2px;
+    padding-block: 4px;
+  }
+}

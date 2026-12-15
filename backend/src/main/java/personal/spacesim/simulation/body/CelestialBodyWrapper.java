@@ -33,6 +33,9 @@ public class CelestialBodyWrapper {
     private final double radius;
     private final String name;
     private String orbitingBody;
+    // Relative two-body GM used by orbital readouts and the orbit line.
+    // Zero without a selected parent. The force kernel always uses mu above.
+    private double orbitalMu;
     // Bodies whose combined center of mass corresponds to the ephemeris record.
     // A split parent still includes the mass of omitted/test-particle moons.
     private List<String> referenceBodyNames;

@@ -73,7 +73,7 @@ it("preserves continuous sample keys through normal and oversized eviction", () 
   add([3, 4]);
   expect([
     ...buffer.referenceEpochs!.subarray(0, buffer.totalTimesteps),
-  ]).toEqual([2, 3, 4]);
+  ]).toEqual([1, 2, 3, 4]);
   add([5, 6, 7, 8, 9, 10]);
   expect([...buffer.referenceEpochs!]).toEqual([7, 8, 9, 10]);
 });

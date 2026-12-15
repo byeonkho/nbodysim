@@ -2,7 +2,7 @@ import type { Vector3Simple } from "@/app/store/slices/SimulationSlice";
 
 // Standard Keplerian orbital elements computed from a body's instantaneous
 // state vector (r, v) relative to the central body it orbits, plus the
-// central body's gravitational parameter µ.
+// pair's gravitational parameter µ.
 //
 // Inputs MUST be raw ICRF values in metres and m/s — the rendering-only
 // Y/Z swap from coordinates.ts is NOT applied here. Physics doesn't care
@@ -12,10 +12,8 @@ import type { Vector3Simple } from "@/app/store/slices/SimulationSlice";
 // algorithm RV2COE. Standard textbook formulation; not optimized for
 // hot-path use (called at the body-card refresh rate, ~5 Hz).
 //
-// For planets, the central body is the Sun and µ is GM_sun. For the Moon,
-// the central body is Earth and µ is GM_earth. The frontend slice carries
-// µ per-body in CelestialBodyProperties; the body card looks up the
-// orbitingBody's µ before calling here.
+// Relative motion uses both GMs for massive pairs. A test particle only
+// feels its parent, so its own GM is excluded from this calculation.
 
 export interface OrbitalElements {
   // Semi-major axis (m). Negative for hyperbolic orbits — UI should display
@@ -78,9 +76,9 @@ export function computeOrbitalElements(
   bodyVelocity: Vector3Simple,
   centralPosition: Vector3Simple,
   centralVelocity: Vector3Simple,
-  centralMu: number,
+  orbitalMu: number,
 ): OrbitalElements | null {
-  if (!Number.isFinite(centralMu) || centralMu <= 0) return null;
+  if (!Number.isFinite(orbitalMu) || orbitalMu <= 0) return null;
 
   const r = subtract(bodyPosition, centralPosition);
   const v = subtract(bodyVelocity, centralVelocity);
@@ -96,16 +94,16 @@ export function computeOrbitalElements(
 
   // Specific orbital energy ε = v²/2 − µ/r.
   // For closed orbits (ε < 0), a = −µ/(2ε). For hyperbolic (ε > 0), a < 0.
-  const energy = (vMag * vMag) / 2 - centralMu / rMag;
-  const semiMajorAxis = -centralMu / (2 * energy);
+  const energy = (vMag * vMag) / 2 - orbitalMu / rMag;
+  const semiMajorAxis = -orbitalMu / (2 * energy);
 
   // Eccentricity vector e⃗ = (v⃗ × h⃗)/µ − r̂.
   // |e⃗| = e; direction points from focus to periapsis.
   const vCrossH = cross(v, h);
   const eVec: Vector3Simple = {
-    x: vCrossH.x / centralMu - r.x / rMag,
-    y: vCrossH.y / centralMu - r.y / rMag,
-    z: vCrossH.z / centralMu - r.z / rMag,
+    x: vCrossH.x / orbitalMu - r.x / rMag,
+    y: vCrossH.y / orbitalMu - r.y / rMag,
+    z: vCrossH.z / orbitalMu - r.z / rMag,
   };
   const eccentricity = magnitude(eVec);
 
@@ -133,7 +131,7 @@ export function computeOrbitalElements(
   // mark as NaN otherwise so the UI can render "—".
   const period =
     semiMajorAxis > 0
-      ? TWO_PI * Math.sqrt((semiMajorAxis * semiMajorAxis * semiMajorAxis) / centralMu)
+      ? TWO_PI * Math.sqrt((semiMajorAxis * semiMajorAxis * semiMajorAxis) / orbitalMu)
       : NaN;
 
   return {

@@ -2,6 +2,7 @@
 // via the zstd worker, and dispatches the parsed payload into Redux.
 
 import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
+import { computeBufferCapacity, maxLiveChunkSamples } from "@/app/store/chunkBuffer";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   appendChunkToBuffer,
@@ -210,6 +211,32 @@ export const requestRunSimulation = createAsyncThunk<
       const elapsedMs = performance.now() - tStart;
       dispatch(recordFetchLatency(elapsedMs));
       dispatch(setRequestInProgress(false));
+      const { chunkBuffer, timeState, simulationParameters } =
+        getState().simulation;
+      const budget = simulationParameters.simulationMetaData?.bufferByteBudget;
+      if (budget !== undefined) {
+        const capacity =
+          chunkBuffer?.capacity ??
+          computeBufferCapacity(messageData.bodyCount, budget);
+        if (messageData.timestepCount > maxLiveChunkSamples(capacity)) {
+          dispatch(expireSession());
+          dispatch(
+            setErrorMessage(
+              "This run is too large for this device. Try fewer bodies or a lower playback quality.",
+            ),
+          );
+          return;
+        }
+        // A rewind while fetching can remove the room reserved by prefetch.
+        // Leave chunksAppended unchanged so the next eligible request replays
+        // this index from the server cache without retaining another payload.
+        if (
+          chunkBuffer &&
+          chunkBuffer.totalTimesteps + messageData.timestepCount - capacity >
+            timeState.currentTimeStepIndex
+        )
+          return;
+      }
       dispatch(
         appendChunkToBuffer({
           bodyNames: messageData.bodyNames,

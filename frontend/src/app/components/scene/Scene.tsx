@@ -22,6 +22,7 @@ import {
   selectShowGrid,
   selectShowOrbitPaths,
   selectShowPlanetInfoOverlay,
+  selectHasReceivedFirstChunk,
   selectShowTrails,
   selectSimulationScale,
   setIsBodyActive,
@@ -33,6 +34,8 @@ import {
   shouldShowMoonDetail,
 } from "@/app/constants/BodyCatalog";
 import { Reticle } from "@/app/components/scene/Reticle";
+import { createLabels, LabelLayout } from "./LabelLayout";
+import type { SceneBounds } from "@/app/utils/labelLayout";
 import { GhostLabel } from "@/app/components/scene/GhostLabel";
 import DriftOverlay from "@/app/components/scene/DriftOverlay";
 import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
@@ -43,12 +46,20 @@ import { useDevSettings } from "@/app/dev/devSettingsStore";
 // Layout.tsx supplies only the temporary CSS placeholder visible while the
 // full texture loads. <Skybox> mounts the NASA SVS map on scene.background.
 
-const Scene = ({ onGraphicsChange }: { onGraphicsChange: (available: boolean) => void }) => {
-  const showPlanetInfoOverlay = useSelector(selectShowPlanetInfoOverlay);
+const Scene = ({ onGraphicsChange, bounds }: {
+  onGraphicsChange: (available: boolean) => void;
+  bounds: SceneBounds | null;
+}) => {
+  const ready = useSelector(selectHasReceivedFirstChunk);
+  const showPlanetInfoOverlay = useSelector(selectShowPlanetInfoOverlay) && ready;
   const driftOverlayEnabled = useSelector(selectOverlayEnabled);
   const dispatch = useDispatch();
   const celestialBodyPropertiesList = useSelector(
     selectCelestialBodyPropertiesList,
+  );
+  const labels = useMemo(
+    () => createLabels(celestialBodyPropertiesList),
+    [celestialBodyPropertiesList],
   );
   const activeBodyName = useSelector(selectActiveBodyName);
   const isBodyActive = useSelector(selectIsBodyActive);
@@ -178,7 +189,7 @@ const Scene = ({ onGraphicsChange }: { onGraphicsChange: (available: boolean) =>
       <Skybox />
 
       <AnimationController />
-      <Camera />
+      <Camera bounds={bounds} />
       {/* Ambient kept very low so the night side reads as dark. The
           Sun's pointLight (in Sphere.tsx) does the heavy lifting; the
           half-Lambert wrap on lit bodies softens the terminator. */}
@@ -292,11 +303,15 @@ const Scene = ({ onGraphicsChange }: { onGraphicsChange: (available: boolean) =>
             return (
               <GhostLabel
                 key={props.name}
+                label={labels.byName.get(upper)!}
                 bodyName={props.name as string}
                 moonCount={moonCount > 0 ? moonCount : undefined}
               />
             );
           })}
+      {showPlanetInfoOverlay && (
+        <LabelLayout labels={labels.ordered} bounds={bounds} focused={!!activeUpper} />
+      )}
     </WebGLCanvas>
   );
 };

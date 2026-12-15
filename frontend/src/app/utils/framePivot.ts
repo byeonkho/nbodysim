@@ -6,7 +6,7 @@ import type {
 import { readBodyPositionInto } from "@/app/store/chunkBuffer";
 import * as THREE from "three";
 
-// Render-time frame transform. Backend always emits Sun-relative snapshots
+// Render-time frame transform. With the Sun selected, the backend emits Sun-relative snapshots
 // (Simulation.snapshotFromState shifts by the Sun's state), so the
 // "displayed in heliocentric" view is the raw input. Other display frames
 // are produced by subtracting a per-snapshot pivot point from every body's
@@ -16,8 +16,8 @@ import * as THREE from "three";
 //   geo:   pivot = Earth's position (Earth pinned at origin; Sun traces
 //          Earth's orbit mirrored, Mars exhibits retrograde loop motion)
 //
-// Barycentric is intentionally omitted — see the DisplayFrame type comment
-// in SimulationSlice for the deferral rationale.
+//   native: zero pivot, preserving the integration frame when neither
+//           the Sun nor Earth is present.
 //
 // All operations write into a caller-provided Vector3Simple to avoid
 // allocations on the trail-rendering hot path.
@@ -71,7 +71,7 @@ export function writePivotInto(
   frame: DisplayFrame,
 ): void {
   if (
-    frame === "helio" ||
+    frame !== "geo" ||
     !buffer ||
     timestepIdx < 0 ||
     timestepIdx >= buffer.totalTimesteps

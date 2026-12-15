@@ -48,7 +48,7 @@ function StatusCell({
   tooltip?: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full items-baseline gap-1.5 border-r border-white/[0.06] px-3.5">
+    <div className="flex h-full items-baseline gap-1.5 border-r border-white/[0.06] px-2 2xl:px-3.5">
       <span className="eyebrow self-center">{label}</span>
       <span
         className={`tabular self-center font-mono text-[11px] ${valueClass ?? "text-hi"}`}
@@ -76,7 +76,7 @@ function StatusCellWith({
   tooltip?: React.ReactNode;
 }) {
   return (
-    <div className="flex h-full items-baseline gap-1.5 border-r border-white/[0.06] px-3.5">
+    <div className="flex h-full items-baseline gap-1.5 border-r border-white/[0.06] px-2 2xl:px-3.5">
       <span className="eyebrow self-center">{label}</span>
       <span className="tabular text-hi self-center font-mono text-[11px]">
         {children}
@@ -115,10 +115,10 @@ export function TopStatusStrip({
   const utcDate = isoToDateOrNull(utcKey);
   const jdStr = utcDate ? formatJD(julianDate(utcDate)) : "—";
 
-  const buffered = Math.max(0, total - Math.floor(idx));
+  const buffered = Math.max(0, total - 1 - Math.floor(idx));
   const bufferedStr = buffered.toLocaleString("en-US");
 
-  // ΔE/E₀ cell — ref-based 5 Hz polling, not useSelector-per-frame.
+  // ΔE/|E₀| cell — ref-based 5 Hz polling, not useSelector-per-frame.
   // The other strip cells re-render every frame via useSelector on the
   // current timestep; deliberately skipping that pattern here keeps a new
   // per-frame React subscription off the strip for a glanceable readout.
@@ -129,7 +129,11 @@ export function TopStatusStrip({
     const tick = () => {
       const state = store.getState();
       const buffer = state.simulation.chunkBuffer;
-      if (!buffer || !deltaERef.current) return;
+      if (!deltaERef.current) return;
+      if (!buffer) {
+        deltaERef.current.textContent = "—";
+        return;
+      }
       // currentTimeStepIndex is buffer-relative — the slice decrements
       // it on eviction (SimulationSlice.appendChunkToBuffer shifts the
       // play head left by `shifted`). No need to subtract bufferStartTimestep.
@@ -170,8 +174,8 @@ export function TopStatusStrip({
 
       <div className="flex-1" />
 
-      <div className="flex h-full items-baseline gap-1.5 border-r border-white/[0.06] px-3.5">
-        <span className="eyebrow self-center">ΔE/E₀</span>
+      <div className="flex h-full items-baseline gap-1.5 border-r border-white/[0.06] px-2 2xl:px-3.5">
+        <span className="eyebrow self-center">System ΔE/|E₀|</span>
         <span
           ref={deltaERef}
           className="tabular text-hi self-center font-mono text-[11px] whitespace-nowrap"
@@ -179,7 +183,7 @@ export function TopStatusStrip({
           —
         </span>
         <span className="self-center">
-          <InfoTooltip label="What is ΔE/E₀?" placement="below">
+          <InfoTooltip label="What is system energy drift?" placement="below">
             {RESIDUAL_CONCEPT_COPY}
           </InfoTooltip>
         </span>
@@ -193,18 +197,8 @@ export function TopStatusStrip({
       <button
         type="button"
         aria-label="Replay the intro tour"
-        onClick={() => {
-          const s = store.getState();
-          // Treat a running sim, or the brief awaitingRun load window, as
-          // "live" so replay skips the funnel and resumes at phase 2. Without
-          // the awaitingRun guard, replaying between Run and the first chunk
-          // would reset to phase 1 and strand the tour over a live scene.
-          const hasSim =
-            s.simulation.chunkBuffer != null ||
-            s.tour.status === "awaitingRun";
-          dispatch(startTour(hasSim ? { atPhase2: true } : undefined));
-        }}
-        className="text-dim hover:text-hi flex h-full items-center px-3.5 transition-colors"
+        onClick={() => dispatch(startTour())}
+        className="text-dim hover:text-hi flex h-full items-center px-2 2xl:px-3.5 transition-colors"
       >
         <svg
           width="16"
@@ -230,7 +224,7 @@ export function TopStatusStrip({
         aria-haspopup="dialog"
         aria-expanded={aboutOpen}
         onClick={() => setAboutOpen((v) => !v)}
-        className={`flex h-full items-center border-l border-white/[0.06] px-3.5 transition-colors ${
+        className={`flex h-full items-center border-l border-white/[0.06] px-2 2xl:px-3.5 transition-colors ${
           aboutOpen ? "text-accent bg-accent/[0.14]" : "text-dim hover:text-hi"
         }`}
       >

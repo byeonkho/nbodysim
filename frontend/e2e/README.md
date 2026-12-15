@@ -114,10 +114,9 @@ below) before you sink time into a flaky spec.
 
 ## Gotchas and constraints
 
-- **First-load intro tour:** the tour overlay can intercept clicks on the app
-  chrome, and the autorun clip advances the tour state machine so the dismiss
-  button reads "I'll explore solo" or "Skip". Dismiss it before interacting
-  with the builder (see the template for the exact snippet).
+- **First-load intro tour:** dismiss the welcome card with "I'll explore solo"
+  on desktop or "Skip" on mobile before using the builder. Autorun leaves
+  the welcome card in place. See the template for a shared locator.
 
 - **Backend journeys, Horizons cache:** keep bodies and epoch at their defaults
   when writing a journey that runs a custom sim. The default bodies and epoch

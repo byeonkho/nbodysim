@@ -64,6 +64,8 @@ export interface components {
             timeStepUnit?: string;
             fidelityBucket?: string;
             previousSessionID?: string;
+            /** Format: int32 */
+            maxChunkSamples?: number;
         };
         CelestialBodyWrapper: {
             /** Format: double */
@@ -74,6 +76,8 @@ export interface components {
             radius?: number;
             name?: string;
             orbitingBody?: string;
+            /** Format: double */
+            orbitalMu?: number;
             referenceBodyNames?: string[];
         };
         SimulationResponseDTO: {
@@ -82,6 +86,8 @@ export interface components {
         };
         SimulationResponseMetadata: {
             sessionID?: string;
+            /** Format: double */
+            effectiveStepSeconds?: number;
         };
         GroundTruthSampleRequest: {
             body?: string;

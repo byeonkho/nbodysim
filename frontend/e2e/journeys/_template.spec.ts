@@ -11,10 +11,7 @@ journey("describe the path you are verifying", async (j) => {
   // If your path touches the app chrome, the first-load intro tour can
   // intercept clicks. Dismiss it first:
   //   const tour = j.page.getByRole("dialog", { name: /intro tour/i });
-  //   await tour.waitFor({ state: "visible" });
-  //   const solo = tour.getByRole("button", { name: /explore solo/i });
-  //   if (await solo.isVisible()) await solo.click();
-  //   else await tour.getByRole("button", { name: "Skip" }).click();
+  //   await tour.getByRole("button", { name: /explore solo|^Skip$/i }).click();
 
   // await j.click('[data-testid="..."]');
   // await j.select('[data-testid="..."]', "value");

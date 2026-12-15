@@ -76,6 +76,121 @@ class SimulationFactoryTest {
     }
 
     @Test
+    void weeklyMercuryStaysBoundAndTracksDailyAdaptiveIntegration() {
+        var epoch = new AbsoluteDate("2024-06-05T00:00:00.000",
+                org.orekit.time.TimeScalesFactory.getUTC());
+        var system = List.of("Sun", "Mercury");
+        var factory = newFactory();
+        var fixed = factory.createSimulation("fixed", system, "heliocentric", "rk4",
+                epoch, "Weeks", 10, 5000);
+        var adaptive = factory.createSimulation("adaptive", system, "heliocentric", "dp853",
+                epoch, "Weeks", 20, 3000);
+        assertTrue(fixed.getEffectiveStepSeconds() < 86400);
+        assertTrue(adaptive.getEffectiveStepSeconds() < 3 * 86400);
+        var reference = factory.createSimulation("reference", system, "heliocentric", "dp853",
+                epoch, "Days", 2, 10001);
+        var daily = new java.util.ArrayList<>(reference.run().snapshots().values());
+        var samples = fixed.run().snapshots();
+        boolean crossedTarget = false;
+        for (var sample : samples.entrySet()) {
+            var frame = sample.getValue();
+            var actual = frame.get(1).position().subtract(frame.get(0).position());
+            assertTrue(actual.getNorm() > 45e9 && actual.getNorm() < 71e9);
+            double days = sample.getKey().durationFrom(epoch) / 86400;
+            if (days >= 2800 && !crossedTarget) {
+                // Compare the first saved position on or after 4 February 2032.
+                int day = (int) days;
+                var a = daily.get(day);
+                var b = daily.get(day + 1);
+                double fraction = days - day;
+                var expected = new Vector3D(1 - fraction, a.get(1).position().subtract(a.get(0).position()),
+                        fraction, b.get(1).position().subtract(b.get(0).position()));
+                assertTrue(actual.distance(expected) < 100_000_000, "position mismatch at " + days);
+                crossedTarget = true;
+            }
+        }
+        assertTrue(crossedTarget);
+    }
+
+    @Test
+    void fastMoonOrbitSurvivesTwoChunksAndMatchesAdaptiveIntegration() {
+        AbsoluteDate epoch = new AbsoluteDate("2024-06-05T00:00:00.000",
+                org.orekit.time.TimeScalesFactory.getUTC());
+        List<String> system = List.of("Sun", "Mars", "Phobos", "Deimos");
+        SimulationFactory factory = newFactory();
+        Simulation rk = factory.createSimulation("fixed", system, "heliocentric", "rk4",
+                epoch, "Hours", 10, 5000);
+        Simulation reference = factory.createSimulation("adaptive", system, "heliocentric", "dp853",
+                epoch, "Hours", 2, 10000);
+        var bodies = rk.getCelestialBodies();
+        assertEquals(bodies.get(1).getMu(), bodies.get(2).getOrbitalMu());
+        assertEquals(bodies.get(0).getMu() + bodies.get(1).getMu(), bodies.get(1).getOrbitalMu());
+        var first = rk.run().snapshots();
+        var second = rk.run().snapshots();
+        assertEquals(1001, first.size());
+        assertEquals(1000, second.size());
+        double gap = first.keySet().stream().skip(1).findFirst().orElseThrow().durationFrom(epoch);
+        assertTrue(gap <= 1800, "Phobos needs multiple snapshots per revolution");
+        assertEquals(1001 * gap, second.keySet().iterator().next().durationFrom(epoch), 1e-6);
+
+        var samples = new java.util.ArrayList<>(first.values());
+        samples.addAll(second.values());
+        var truth = new java.util.ArrayList<>(reference.run().snapshots().entrySet());
+        double referenceGap = truth.get(1).getKey().durationFrom(epoch);
+        assertTrue(referenceGap <= 3600);
+        for (int i = 0; i < samples.size(); i++) {
+            var frame = samples.get(i);
+            Vector3D actual = frame.get(2).position().subtract(frame.get(1).position());
+            assertTrue(actual.getNorm() > 9.1e6 && actual.getNorm() < 9.7e6);
+            // Compare vectors, not just radii. A drifting phase can keep a perfect circle.
+            double t = i * gap;
+            int j = (int) Math.floor(t / referenceGap);
+            assertTrue(j + 1 < truth.size());
+            var a = truth.get(j).getValue();
+            var b = truth.get(j + 1).getValue();
+            double fraction = t / referenceGap - j;
+            Vector3D expected = new Vector3D(1 - fraction, a.get(2).position().subtract(a.get(1).position()),
+                    fraction, b.get(2).position().subtract(b.get(1).position()));
+            assertTrue(actual.distance(expected) < 60_000, "position mismatch at " + t);
+        }
+    }
+
+    @Test
+    void moonsStayBoundAcrossTheOriginalSixtyThousandHourSpan() {
+        AbsoluteDate epoch = new AbsoluteDate("2024-06-05T00:00:00.000",
+                org.orekit.time.TimeScalesFactory.getUTC());
+        Simulation sim = newFactory().createSimulation("long", List.of(
+                "Sun", "Mars", "Saturn", "Phobos", "Deimos", "Mimas"),
+                "heliocentric", "rk4", epoch, "Hours", 20, 3000);
+        assertTrue(sim.getEffectiveStepSeconds() >= 100);
+        // Cover the old multi-year span even though each new clip is shorter.
+        while (sim.getSimCurrentDate().durationFrom(epoch) < 60_000 * 3600.0) {
+            for (var frame : sim.run().snapshots().values()) {
+                double phobos = frame.get(3).position().distance(frame.get(1).position());
+                double deimos = frame.get(4).position().distance(frame.get(1).position());
+                double mimas = frame.get(5).position().distance(frame.get(2).position());
+                assertTrue(phobos > 9.0e6 && phobos < 9.8e6);
+                assertTrue(deimos > 23e6 && deimos < 24e6);
+                assertTrue(mimas > 175e6 && mimas < 200e6);
+            }
+        }
+    }
+
+    @Test
+    void moonStepLimitRequiresAParentAndRespectsFinerRequests() {
+        AbsoluteDate epoch = new AbsoluteDate("2024-06-05T00:00:00.000",
+                org.orekit.time.TimeScalesFactory.getUTC());
+        var factory = newFactory();
+        var alone = factory.createSimulation("alone", List.of("Sun", "Phobos"),
+                "heliocentric", "rk4", epoch, "Hours", 10, 5000);
+        assertEquals(3600, alone.getEffectiveStepSeconds());
+        assertEquals(0, alone.getCelestialBodies().get(1).getOrbitalMu());
+        var fine = factory.createSimulation("fine", List.of("Phobos", "Mars"),
+                "heliocentric", "rk4", epoch, "Seconds", 10, 5000);
+        assertEquals(1, fine.getEffectiveStepSeconds());
+    }
+
+    @Test
     void plutoCharonDefaultSeedMatchesIndependentUtcFixtures() throws Exception {
         AbsoluteDate epoch = new AbsoluteDate("2024-06-05T00:00:00.000", org.orekit.time.TimeScalesFactory.getUTC());
         java.util.function.Function<String, HorizonsResponseParser.State> fixture = name -> {
@@ -102,6 +217,8 @@ class SimulationFactoryTest {
         assertTrue(residual.distance(center) < 5_000,
                 "residual parent offset from independent Pluto center: " + residual.distance(center) + " m");
         assertEquals(List.of("PLUTO", "CHARON"), pluto.getReferenceBodyNames());
+        CelestialBodyWrapper companion = sim.getCelestialBodies().get(1);
+        assertEquals(pluto.getMu() + companion.getMu(), companion.getOrbitalMu());
     }
 
     @Test

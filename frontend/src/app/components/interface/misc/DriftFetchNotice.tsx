@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import {
-  selectOverlayEnabled,
+  selectActiveReference,
   selectUserGroundTruthFetchInFlight,
 } from "@/app/store/slices/GroundTruthSlice";
 import {
@@ -23,9 +23,8 @@ import {
 // would otherwise blink it on a steady interval; failures of those surface
 // only when the user is actively waiting (see fetchGroundTruth).
 const DriftFetchNotice: React.FC = () => {
-  const enabled = useSelector(selectOverlayEnabled);
-  const fetching = useSelector(selectUserGroundTruthFetchInFlight);
-  const pending = enabled && fetching;
+  const active = useSelector(selectActiveReference);
+  const pending = useSelector(selectUserGroundTruthFetchInFlight);
 
   const [visible, setVisible] = useState(false);
   const [cold, setCold] = useState(false);
@@ -64,7 +63,7 @@ const DriftFetchNotice: React.FC = () => {
     return () => window.clearTimeout(id);
   }, [pending]);
 
-  if (!visible) return null;
+  if (!visible || !active) return null;
 
   return (
     <div

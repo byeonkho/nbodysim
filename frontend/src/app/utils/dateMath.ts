@@ -63,8 +63,10 @@ export function timeStepSeconds(unit: string | undefined): number {
 }
 
 // Format Δt for the status strip, for example "3600 s" or "86 400 s".
-export function formatTimeStep(unit: string | undefined): string {
-  const seconds = timeStepSeconds(unit);
+export function formatTimeStep(
+  unit: string | undefined,
+  seconds = timeStepSeconds(unit),
+): string {
   const grouped = seconds
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, " ");

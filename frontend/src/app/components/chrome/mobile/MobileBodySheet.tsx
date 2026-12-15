@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import { Drawer } from "vaul";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { bodyReadout } from "@/app/utils/bodyReadout";
 import type { AppDispatch, RootState } from "@/app/store/Store";
 import {
-  type CelestialBodyProperties,
   type Vector3Simple,
   setIsBodyActive,
   selectActiveBodyName,
@@ -23,9 +24,14 @@ import {
   calculateMagnitude,
   formatToKM,
   subtractInto,
+  toTitleCase,
 } from "@/app/utils/helpers";
 import { computeOrbitalElements } from "@/app/utils/orbitalElements";
-import { formatAccuracy } from "@/app/utils/formatAccuracy";
+import { formatEnergyDrift } from "@/app/utils/formatEnergyDrift";
+import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
+import { SnapshotDifference } from "../SnapshotDifference";
+import { InfoTooltip } from "../InfoTooltip";
+import { RESIDUAL_CONCEPT_COPY } from "@/app/constants/residualTooltipCopy";
 import { MOBILE_DOCK_CLEARANCE } from "@/app/constants/mobileLayout";
 
 const REFRESH_HZ_MS = 200;
@@ -48,41 +54,34 @@ function formatDegrees(deg: number): string {
   return `${deg.toFixed(2)}°`;
 }
 
-export function MobileBodySheet() {
+export function MobileBodySheet({
+  sheetRef,
+}: {
+  sheetRef: React.Ref<HTMLDivElement>;
+}) {
   const dispatch = useDispatch<AppDispatch>();
   const store = useStore<RootState>();
   const isBodyActive = useSelector(selectIsBodyActive);
   const activeName = useSelector(selectActiveBodyName);
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const displayFrame = useSelector(selectDisplayFrame);
+  const drift = useSelector(selectOverlayEnabled);
 
-  // Name derivation mirrors BodyCard: range/speed are measured against the
-  // state-vector reference (Moon -> Earth always; geo -> Earth; else the
-  // orbiting body), while a/e/i are always against the orbiting body.
   const upperName = activeName?.trim().toUpperCase() ?? "";
-  const activeProps = propsList?.find(
-    (p: CelestialBodyProperties) => p.name?.trim().toUpperCase() === upperName,
-  );
-  const orbitingNameUpper =
-    activeProps?.orbitingBody?.trim().toUpperCase() ?? "";
-  const stateVectorRefNameUpper =
-    upperName === "MOON"
-      ? "EARTH"
-      : displayFrame === "geo"
-        ? "EARTH"
-        : orbitingNameUpper;
-  const orbitingProps = propsList?.find(
-    (p: CelestialBodyProperties) =>
-      p.name?.trim().toUpperCase() === orbitingNameUpper,
-  );
-  const orbitingMu = orbitingProps?.mu;
+  const {
+    activeProps,
+    orbitingNameUpper,
+    stateVectorRefNameUpper,
+    orbitalMu,
+    guidance,
+  } = bodyReadout(propsList, upperName, displayFrame);
 
   const rangeRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
   const aRef = useRef<HTMLSpanElement>(null);
   const eRef = useRef<HTMLSpanElement>(null);
   const iRef = useRef<HTMLSpanElement>(null);
-  const accuracyRef = useRef<HTMLSpanElement>(null);
+  const energyRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!isBodyActive || !upperName || !activeProps) return;
@@ -153,14 +152,14 @@ export function MobileBodySheet() {
       const orbIdx = orbitingNameUpper
         ? findIdx(buffer, orbitingNameUpper)
         : -1;
-      if (orbIdx >= 0 && orbitingMu && orbitingMu > 0) {
+      if (orbIdx >= 0 && orbitalMu && orbitalMu > 0) {
         readBodyStateInto(orbPos, orbVel, buffer, idx, orbIdx);
         const elements = computeOrbitalElements(
           { x: bodyPos.x, y: bodyPos.y, z: bodyPos.z },
           { x: bodyVel.x, y: bodyVel.y, z: bodyVel.z },
           { x: orbPos.x, y: orbPos.y, z: orbPos.z },
           { x: orbVel.x, y: orbVel.y, z: orbVel.z },
-          orbitingMu,
+          orbitalMu,
         );
         if (elements) {
           if (aRef.current)
@@ -184,8 +183,8 @@ export function MobileBodySheet() {
         dash(iRef);
       }
 
-      if (accuracyRef.current)
-        accuracyRef.current.textContent = formatAccuracy(
+      if (energyRef.current)
+        energyRef.current.textContent = formatEnergyDrift(
           readDeltaERelativeAt(buffer, idx),
         );
     };
@@ -199,7 +198,7 @@ export function MobileBodySheet() {
     upperName,
     activeProps,
     orbitingNameUpper,
-    orbitingMu,
+    orbitalMu,
     stateVectorRefNameUpper,
   ]);
 
@@ -213,37 +212,69 @@ export function MobileBodySheet() {
     >
       <Drawer.Portal>
         <Drawer.Content
+          ref={sheetRef}
+          style={{ bottom: MOBILE_DOCK_CLEARANCE }}
           aria-describedby={undefined}
-          className="glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-30 text-text"
+          className="glass-dock pointer-events-auto mobile-details fixed z-30 flex flex-col overflow-hidden text-text"
         >
-          <Drawer.Handle className="my-3" />
-          {/* The bottom pad clears the persistent transport bar (control sheet,
-              z-40) so inspecting a body never hides transport, plus the device
-              safe area below it. The clearance is the shared dock-height
-              contract; the env term inside it grows with the home indicator.
-              Sides clear the landscape safe areas. */}
-          <div
-            style={{
-              paddingLeft: "calc(env(safe-area-inset-left, 0px) + 1.25rem)",
-              paddingRight: "calc(env(safe-area-inset-right, 0px) + 1.25rem)",
-              paddingBottom: MOBILE_DOCK_CLEARANCE,
-            }}
-          >
-            <Drawer.Title className="text-hi text-lg font-medium">{activeName}</Drawer.Title>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <dt className="text-dim">Range</dt>
-              <dd className="text-hi"><span ref={rangeRef} className="tabular font-mono" /></dd>
-              <dt className="text-dim">Speed</dt>
-              <dd className="text-hi"><span ref={speedRef} className="tabular font-mono" /></dd>
-              <dt className="text-dim">Orbit size</dt>
-              <dd className="text-hi"><span ref={aRef} className="tabular font-mono" /></dd>
-              <dt className="text-dim">Roundness</dt>
-              <dd className="text-hi"><span ref={eRef} className="tabular font-mono" /></dd>
-              <dt className="text-dim">Tilt</dt>
-              <dd className="text-hi"><span ref={iRef} className="tabular font-mono" /></dd>
-              <dt className="text-dim">Accuracy</dt>
-              <dd className="text-hi"><span ref={accuracyRef} className="tabular font-mono" /></dd>
+          <Drawer.Handle className="my-2 shrink-0" />
+          <div className="flex shrink-0 items-center justify-between">
+            <Drawer.Title className="text-hi text-lg font-medium">
+              {activeName}
+            </Drawer.Title>
+            <Drawer.Close
+              aria-label="Close body details"
+              className="text-dim hover:text-hi -my-2 -mr-2 grid size-11 place-items-center"
+            >
+              <X size={18} aria-hidden />
+            </Drawer.Close>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            {guidance && <p className="mt-2 text-sm text-dim">{guidance}</p>}
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
+              {stateVectorRefNameUpper && (
+                <>
+                  <dt className="text-dim">
+                    Range to {toTitleCase(stateVectorRefNameUpper)}
+                  </dt>
+                  <dd className="text-hi">
+                    <span ref={rangeRef} className="tabular font-mono" />
+                  </dd>
+                  <dt className="text-dim">Speed</dt>
+                  <dd className="text-hi">
+                    <span ref={speedRef} className="tabular font-mono" />
+                  </dd>
+                </>
+              )}
+              {(orbitalMu ?? 0) > 0 && (
+                <>
+                  <dt className="text-dim">Orbit size</dt>
+                  <dd className="text-hi">
+                    <span ref={aRef} className="tabular font-mono" />
+                  </dd>
+                  <dt className="text-dim">Roundness</dt>
+                  <dd className="text-hi">
+                    <span ref={eRef} className="tabular font-mono" />
+                  </dd>
+                  <dt className="text-dim">Tilt</dt>
+                  <dd className="text-hi">
+                    <span ref={iRef} className="tabular font-mono" />
+                  </dd>
+                </>
+              )}
+              <dt className="flex items-center gap-1 text-dim">
+                System energy drift
+                <InfoTooltip label="What is system energy drift?">
+                  {RESIDUAL_CONCEPT_COPY}
+                </InfoTooltip>
+              </dt>
+              <dd className="text-hi">
+                <span ref={energyRef} className="tabular font-mono" />
+              </dd>
             </dl>
+            {drift && upperName && (
+              <SnapshotDifference key={upperName} body={upperName} />
+            )}
           </div>
         </Drawer.Content>
       </Drawer.Portal>

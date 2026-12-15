@@ -3,9 +3,12 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
-import type { AppDispatch } from "@/app/store/Store";
+import type { AppDispatch, RootState } from "@/app/store/Store";
 import {
   cycleSimulationScale,
+  cycleDisplayFrame,
+  selectFrameLabel,
+  selectCanCycleFrame,
   toggleShowOrbitPaths,
   toggleShowPlanetInfoOverlay,
   toggleShowTrails,
@@ -21,6 +24,8 @@ import {
   selectOverlayEnabled,
   selectGroundTruthFetchInFlight,
 } from "@/app/store/slices/GroundTruthSlice";
+import { selectDetectedEvents } from "@/app/store/slices/NotableEventsSlice";
+import { selectPlaybackNotice } from "../playbackControls";
 import { MobileTransportBar } from "./MobileTransportBar";
 import { MOBILE_BUILD_TOUR_TARGET } from "@/app/constants/mobileTourSteps";
 import {
@@ -36,11 +41,23 @@ import {
 // content: collapsed = chevron + transport bar; expanded adds the View section
 // via an animated 0fr -> 1fr grid row (the CSS way to transition to an auto
 // height), so no empty space below the last control.
-//
-// Breathing room below the controls so the transport row never kisses the
-// screen edge, plus the device safe area (an iPhone home indicator) when the
-// page opts into it.
-const BOTTOM_INSET = "calc(env(safe-area-inset-bottom, 0px) + 14px)";
+
+// Subscribe to the UTC day so motion within a day requires no date formatting.
+function PlaybackDate() {
+  const day = useSelector((state: RootState) => {
+    const { chunkBuffer, timeState } = state.simulation;
+    const timestamp =
+      chunkBuffer?.timestamps[Math.floor(timeState.currentTimeStepIndex)];
+    return timestamp == null ? null : Math.floor(timestamp / 86_400_000);
+  });
+  const date =
+    day == null ? "" : new Date(day * 86_400_000).toISOString().slice(0, 10);
+  return date ? (
+    <time dateTime={date} className="tabular font-mono text-[11px] text-hi">
+      {date} UTC
+    </time>
+  ) : null;
+}
 
 function Chip({
   icon,
@@ -84,14 +101,24 @@ function Chip({
 }
 
 export function MobileControlSheet({
+  dockRef,
+  buildRef,
   buildFabHidden,
   onBuildClick,
 }: {
+  dockRef: React.Ref<HTMLElement>;
+  buildRef: React.Ref<HTMLButtonElement>;
   /** Hide the build button while another bottom sheet is up. */
   buildFabHidden: boolean;
   onBuildClick: () => void;
 }) {
   const dispatch = useDispatch<AppDispatch>();
+  const notice = useSelector(selectPlaybackNotice);
+  const hasEvents = useSelector(
+    (state: RootState) => selectDetectedEvents(state).length > 0,
+  );
+  const frameLabel = useSelector(selectFrameLabel);
+  const canCycle = useSelector(selectCanCycleFrame);
   const [expanded, setExpanded] = useState(false);
   const isBodyActive = useSelector(selectIsBodyActive);
 
@@ -132,15 +159,9 @@ export function MobileControlSheet({
 
   return createPortal(
     <section
+      ref={dockRef}
       aria-label="Playback and view controls"
-      className="glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex flex-col text-text"
-      style={{
-        paddingBottom: BOTTOM_INSET,
-        // Keep controls out of the side safe areas (landscape notch / rounded
-        // corners). Zero in portrait, so the dock still spans edge to edge.
-        paddingLeft: "env(safe-area-inset-left, 0px)",
-        paddingRight: "env(safe-area-inset-right, 0px)",
-      }}
+      className="mobile-dock glass-dock pointer-events-auto fixed inset-x-0 bottom-0 z-40 flex flex-col text-text"
     >
       {/* Build a simulation: floats just above the sheet's top edge, anchored
           to the sheet itself so it rides along as the sheet grows and shrinks
@@ -148,13 +169,14 @@ export function MobileControlSheet({
       {!buildFabHidden && (
         <button
           type="button"
+          ref={buildRef}
           aria-label="Build simulation"
           data-tour={MOBILE_BUILD_TOUR_TARGET}
           onClick={onBuildClick}
           className="absolute grid h-14 w-14 place-items-center rounded-full border border-white/[0.08] text-accent transition-colors hover:text-hi"
           style={{
             top: -70, // 56px button + a 14px gap above the sheet
-            right: "calc(1rem + env(safe-area-inset-right, 0px))",
+            right: "calc(1rem + var(--safe-right))",
             background: "rgba(20,22,30,0.62)",
             backdropFilter: "blur(22px) saturate(150%)",
             WebkitBackdropFilter: "blur(22px) saturate(150%)",
@@ -174,44 +196,71 @@ export function MobileControlSheet({
             strokeLinejoin="round"
             aria-hidden
           >
-            <ellipse cx="12" cy="12" rx="10.4" ry="5.2" transform="rotate(-25 12 12)" />
-            <ellipse cx="12" cy="12" rx="6.2" ry="3" transform="rotate(-25 12 12)" />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="10.4"
+              ry="5.2"
+              transform="rotate(-25 12 12)"
+            />
+            <ellipse
+              cx="12"
+              cy="12"
+              rx="6.2"
+              ry="3"
+              transform="rotate(-25 12 12)"
+            />
             <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
-            <circle cx="21.43" cy="7.61" r="1.6" fill="currentColor" stroke="none" />
-            <circle cx="6.38" cy="14.62" r="1.3" fill="currentColor" stroke="none" />
+            <circle
+              cx="21.43"
+              cy="7.61"
+              r="1.6"
+              fill="currentColor"
+              stroke="none"
+            />
+            <circle
+              cx="6.38"
+              cy="14.62"
+              r="1.3"
+              fill="currentColor"
+              stroke="none"
+            />
           </svg>
         </button>
       )}
-      <button
-        type="button"
-        aria-label={expanded ? "Collapse controls" : "Expand controls"}
-        aria-expanded={expanded}
-        onClick={toggleExpanded}
-        // Fixed 30px: the chevron row's contribution to the collapsed dock
-        // height. That collapsed height (chevron + transport bar + bottom inset)
-        // is the contract other bottom surfaces clear via MOBILE_DOCK_CLEARANCE;
-        // changing this height means updating that constant too.
-        className="flex h-[30px] w-full shrink-0 items-center justify-center"
-      >
-        {/* A chevron, not a drag grab-handle: this sheet toggles on tap. Points
-            up to expand when collapsed, flips down to collapse when open. */}
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-          className={`text-white/40 transition-transform duration-300 ${
-            expanded ? "rotate-180" : ""
-          }`}
+      <div className="mobile-dock-toggle relative flex items-center justify-between px-4 text-xs">
+        <span role="status" className="text-hi">
+          {notice ??
+            (hasEvents ? <span className="eyebrow">Events</span> : null)}
+        </span>
+        <PlaybackDate />
+        <button
+          type="button"
+          aria-label={expanded ? "Collapse controls" : "Expand controls"}
+          aria-expanded={expanded}
+          onClick={toggleExpanded}
+          className="absolute inset-0 flex w-full items-center justify-center"
         >
-          <path d="M6 15l6-6 6 6" />
-        </svg>
-      </button>
+          {/* A chevron, not a drag grab-handle: this sheet toggles on tap. Points
+            up to expand when collapsed, flips down to collapse when open. */}
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className={`text-white/40 transition-transform duration-300 ${
+              expanded ? "rotate-180" : ""
+            }`}
+          >
+            <path d="M6 15l6-6 6 6" />
+          </svg>
+        </button>
+      </div>
 
       <div className="shrink-0">
         <MobileTransportBar />
@@ -230,7 +279,7 @@ export function MobileControlSheet({
           {/* Cap so a short landscape viewport scrolls instead of pushing the
               transport bar off-screen. */}
           <div
-            className="space-y-4 overflow-y-auto px-4 pb-2"
+            className="mobile-view-options space-y-4 overflow-y-auto px-4 pb-2"
             style={{ maxHeight: "55dvh" }}
           >
             {/* View controls only: body selection lives in the planet rail at
@@ -270,6 +319,19 @@ export function MobileControlSheet({
                 onClick={() => dispatch(cycleSimulationScale())}
               />
             </div>
+            <button
+              type="button"
+              disabled={!canCycle}
+              aria-label={`Cycle display frame (currently ${frameLabel})`}
+              className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg bg-white/[0.04] px-3 text-xs"
+              onClick={() => dispatch(cycleDisplayFrame())}
+            >
+              <span className="text-dim">Display frame</span>
+              <span className={canCycle ? "text-accent" : "text-hi"}>
+                {frameLabel}
+                {canCycle ? " ⇄" : " · fixed"}
+              </span>
+            </button>
           </div>
         </div>
       </div>

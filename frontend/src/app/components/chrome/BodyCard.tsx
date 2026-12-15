@@ -3,11 +3,12 @@
 import { useEffect, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { bodyReadout } from "@/app/utils/bodyReadout";
 import {
-  type CelestialBodyProperties,
   selectActiveBodyName,
   selectCelestialBodyPropertiesList,
   selectDisplayFrame,
+  selectFrameLabel,
   selectIsBodyActive,
   type Vector3Simple,
 } from "@/app/store/slices/SimulationSlice";
@@ -33,12 +34,7 @@ import {
   RESIDUAL_CONCEPT_COPY,
 } from "@/app/constants/residualTooltipCopy";
 import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
-import {
-  readExactReferenceInto,
-  readReferencePositionInto,
-} from "@/app/store/referencePosition";
-import { driftMetrics } from "@/app/utils/driftMetrics";
-import { DRIFT_READOUT_COPY } from "@/app/constants/driftTooltipCopy";
+import { SnapshotDifference } from "./SnapshotDifference";
 import {
   KEPLERIAN_COPY,
   STATE_VECTOR_COPY,
@@ -65,41 +61,19 @@ export function BodyCard() {
   const isBodyActive = useSelector(selectIsBodyActive);
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const displayFrame = useSelector(selectDisplayFrame);
+  const frameLabel = useSelector(selectFrameLabel);
   const store = useStore<RootState>();
   const dispatch = useDispatch();
   const infoCollapsed = useSelector(selectInfoPanelCollapsed);
 
   const upperName = activeName?.trim().toUpperCase() ?? "";
-  const activeProps = propsList?.find(
-    (p: CelestialBodyProperties) => p.name?.trim().toUpperCase() === upperName,
-  );
-  const orbitingNameUpper =
-    activeProps?.orbitingBody?.trim().toUpperCase() ?? "";
-
-  // State vector reference body — what range/speed/position are computed
-  // against. Independent of Keplerian orbital reference (which is always
-  // orbitingNameUpper, frame-invariant — orbital shape is a physical
-  // characterization, not a viewing convention).
-  //
-  // Resolution rules:
-  //   1. Moon is special-cased to Earth regardless of display frame —
-  //      the Moon's natural reference body is always Earth, and showing
-  //      its heliocentric position in helio mode is huge wobbly numbers
-  //      that don't read as anything meaningful.
-  //   2. In geo mode, every other body uses Earth as reference (matches
-  //      the 3D scene's pivot — what you see is what's tabulated).
-  //   3. In helio mode, every other body uses its orbitingBody (Sun for
-  //      planets, leaving "Range to Sun" as the natural readout).
-  //
-  // Edge case: if the resolved reference IS the active body (Sun in
-  // helio, Earth in geo), all state vector rows render "—" — there's
-  // no meaningful self-relative measurement.
-  const stateVectorRefNameUpper =
-    upperName === "MOON"
-      ? "EARTH"
-      : displayFrame === "geo"
-        ? "EARTH"
-        : orbitingNameUpper;
+  const {
+    activeProps,
+    orbitingNameUpper,
+    stateVectorRefNameUpper,
+    orbitalMu,
+    guidance,
+  } = bodyReadout(propsList, upperName, displayFrame);
 
   const rangeRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -107,23 +81,17 @@ export function BodyCard() {
   const ryRef = useRef<HTMLSpanElement>(null);
   const vmagRef = useRef<HTMLSpanElement>(null);
 
-  // Keplerian elements refs — populated only when the orbiting body's µ is
-  // known. Sun rows render "—" because the Sun has no orbiting body in the
-  // current scene topology.
   const semiMajorRef = useRef<HTMLSpanElement>(null);
   const eccentricityRef = useRef<HTMLSpanElement>(null);
   const inclinationRef = useRef<HTMLSpanElement>(null);
   const trueAnomalyRef = useRef<HTMLSpanElement>(null);
   const periodRef = useRef<HTMLSpanElement>(null);
 
-  // Integrator residual refs — ΔE/E₀ always visible; DP853 telemetry rows
+  // System energy and solver telemetry refs, ΔE/|E₀| always visible; DP853 telemetry rows
   // only render when the active integrator was adaptive.
   const residualDeltaERef = useRef<HTMLSpanElement>(null);
   const avgStepRef = useRef<HTMLSpanElement>(null);
   const acceptRateRef = useRef<HTMLSpanElement>(null);
-
-  const driftKmRef = useRef<HTMLSpanElement>(null);
-  const driftAngleRef = useRef<HTMLSpanElement>(null);
 
   const driftOverlayEnabled = useSelector(selectOverlayEnabled);
 
@@ -137,15 +105,6 @@ export function BodyCard() {
   );
 
   const velocityScratch = useRef<Vector3Simple>({ x: 0, y: 0, z: 0 });
-
-  // µ comes from the orbiting body's CelestialBodyProperties, which is
-  // populated by SimulationSlice from the binary chunk header. May be
-  // undefined briefly between body-switch and first chunk, so guard reads.
-  const orbitingProps = propsList?.find(
-    (p: CelestialBodyProperties) =>
-      p.name?.trim().toUpperCase() === orbitingNameUpper,
-  );
-  const orbitingMu = orbitingProps?.mu;
 
   useEffect(() => {
     if (!isBodyActive || !upperName || !activeProps) return;
@@ -175,8 +134,6 @@ export function BodyCard() {
     const stateRefVel = new THREE.Vector3();
     const orbitingPos = new THREE.Vector3();
     const orbitingVel = new THREE.Vector3();
-    const trueScratch = new THREE.Vector3();
-    const referenceScratch = new THREE.Vector3();
 
     const findIdx = (
       buffer: { bodyNameToIndex: ReadonlyMap<string, number> },
@@ -249,20 +206,19 @@ export function BodyCard() {
 
       // Keplerian elements — uses the orbital reference body (orbitingNameUpper)
       // unconditionally. Frame-independent: orbit shape doesn't change because
-      // you decided to look from somewhere else. µ comes from the orbiting body's
-      // CelestialBodyProperties; if missing (no chunks yet) we render dashes.
+      // you decided to look from somewhere else.
       const orbitingIdx = orbitingNameUpper
         ? findIdx(buffer, orbitingNameUpper)
         : -1;
 
-      if (orbitingIdx >= 0 && orbitingMu && orbitingMu > 0) {
+      if (orbitingIdx >= 0 && orbitalMu && orbitalMu > 0) {
         readBodyStateInto(orbitingPos, orbitingVel, buffer, idx, orbitingIdx);
         const elements = computeOrbitalElements(
           { x: bodyPos.x, y: bodyPos.y, z: bodyPos.z },
           { x: bodyVel.x, y: bodyVel.y, z: bodyVel.z },
           { x: orbitingPos.x, y: orbitingPos.y, z: orbitingPos.z },
           { x: orbitingVel.x, y: orbitingVel.y, z: orbitingVel.z },
-          orbitingMu,
+          orbitalMu,
         );
         if (elements) {
           if (semiMajorRef.current)
@@ -311,42 +267,6 @@ export function BodyCard() {
       if (buffer.dp853AcceptRate != null && acceptRateRef.current) {
         acceptRateRef.current.textContent = `${(buffer.dp853AcceptRate * 100).toFixed(1)}%`;
       }
-
-      // Compare the last saved snapshot to a source sample at exactly that
-      // timestamp. Visual smoothing between snapshots is not a measurement.
-      const gt = state.groundTruth;
-      const snapshotIdx = Math.floor(idx);
-      if (
-        gt.overlayEnabled &&
-        snapshotIdx >= 0 &&
-        snapshotIdx < buffer.totalTimesteps &&
-        readExactReferenceInto(
-          trueScratch,
-          gt.anchorsByBody[upperName],
-          (buffer.referenceEpochs ?? buffer.timestamps)[snapshotIdx],
-        ) &&
-        readReferencePositionInto(
-          referenceScratch,
-          buffer,
-          snapshotIdx,
-          upperName,
-          state.simulation.simulationParameters.celestialBodyPropertiesList,
-        )
-      ) {
-        const { km, angleDeg } = driftMetrics(referenceScratch, trueScratch);
-        if (driftKmRef.current) {
-          driftKmRef.current.textContent =
-            km >= 1e6
-              ? `${(km / 1e6).toFixed(2)}M km`
-              : `${Math.round(km).toLocaleString("en-US")} km`;
-        }
-        if (driftAngleRef.current) {
-          driftAngleRef.current.textContent = `${angleDeg.toFixed(2)}°`;
-        }
-      } else {
-        if (driftKmRef.current) driftKmRef.current.textContent = "—";
-        if (driftAngleRef.current) driftAngleRef.current.textContent = "—";
-      }
     };
 
     tick();
@@ -359,7 +279,7 @@ export function BodyCard() {
     orbitingNameUpper,
     stateVectorRefNameUpper,
     activeProps,
-    orbitingMu,
+    orbitalMu,
   ]);
 
   // Empty-space click in the scene dispatches setIsBodyActive(false) without
@@ -378,9 +298,7 @@ export function BodyCard() {
   // not the orbital reference. So Mars in geo says "Range to Earth"
   // even though the Keplerian section below still characterises Mars's
   // heliocentric orbit.
-  const stateVectorRefDisplay = stateVectorRefNameUpper
-    ? toTitleCase(stateVectorRefNameUpper)
-    : "—";
+  const stateVectorRefDisplay = toTitleCase(stateVectorRefNameUpper);
 
   return (
     <div
@@ -413,47 +331,52 @@ export function BodyCard() {
       {!infoCollapsed && (
         <>
           <div className="text-dim mb-1.5 text-[11px] leading-[1.55]">
-            Tracking in {displayFrame === "geo" ? "geocentric" : "heliocentric"}{" "}
-            frame.
+            {frameLabel} view. {guidance}
           </div>
 
+          {stateVectorRefNameUpper && (
+            <>
+              <SectionLabel>
+                <span className="inline-flex items-center gap-1">
+                  State vector · J2000
+                  <InfoTooltip label="What is the state vector?">
+                    {STATE_VECTOR_COPY}
+                  </InfoTooltip>
+                </span>
+              </SectionLabel>
+              <KvRow k={`Range to ${stateVectorRefDisplay}`} valueRef={rangeRef} />
+              <KvRow k="Speed" valueRef={speedRef} accent />
+              <KvRow k="r⃗ · x" valueRef={rxRef} />
+              <KvRow k="r⃗ · y" valueRef={ryRef} />
+              <KvRow k="v⃗ · ‖" valueRef={vmagRef} />
+            </>
+          )}
+          {(orbitalMu ?? 0) > 0 && (
+            <>
+              <SectionLabel>
+                <span className="inline-flex items-center gap-1">
+                  Keplerian elements
+                  <InfoTooltip label="What are Keplerian elements?">
+                    {KEPLERIAN_COPY}
+                  </InfoTooltip>
+                </span>
+              </SectionLabel>
+              <KvRow k="Semi-major axis · a" valueRef={semiMajorRef} />
+              <KvRow k="Eccentricity · e" valueRef={eccentricityRef} />
+              <KvRow k="Inclination · i" valueRef={inclinationRef} />
+              <KvRow k="True anomaly · ν" valueRef={trueAnomalyRef} />
+              <KvRow k="Period · T" valueRef={periodRef} />
+            </>
+          )}
           <SectionLabel>
             <span className="inline-flex items-center gap-1">
-              State vector · J2000
-              <InfoTooltip label="What is the state vector?">
-                {STATE_VECTOR_COPY}
-              </InfoTooltip>
-            </span>
-          </SectionLabel>
-          <KvRow k={`Range to ${stateVectorRefDisplay}`} valueRef={rangeRef} />
-          <KvRow k="Speed" valueRef={speedRef} accent />
-          <KvRow k="r⃗ · x" valueRef={rxRef} />
-          <KvRow k="r⃗ · y" valueRef={ryRef} />
-          <KvRow k="v⃗ · ‖" valueRef={vmagRef} />
-
-          <SectionLabel>
-            <span className="inline-flex items-center gap-1">
-              Keplerian elements
-              <InfoTooltip label="What are Keplerian elements?">
-                {KEPLERIAN_COPY}
-              </InfoTooltip>
-            </span>
-          </SectionLabel>
-          <KvRow k="Semi-major axis · a" valueRef={semiMajorRef} />
-          <KvRow k="Eccentricity · e" valueRef={eccentricityRef} />
-          <KvRow k="Inclination · i" valueRef={inclinationRef} />
-          <KvRow k="True anomaly · ν" valueRef={trueAnomalyRef} />
-          <KvRow k="Period · T" valueRef={periodRef} />
-
-          <SectionLabel>
-            <span className="inline-flex items-center gap-1">
-              Integrator residual
-              <InfoTooltip label="What is the integrator residual?">
+              System energy drift
+              <InfoTooltip label="How is energy drift measured?">
                 {RESIDUAL_CONCEPT_COPY}
               </InfoTooltip>
             </span>
           </SectionLabel>
-          <KvRow k="ΔE / E₀" valueRef={residualDeltaERef} />
+          <KvRow k="ΔE / |E₀|" valueRef={residualDeltaERef} />
           {dp853TelemetryActive && (
             <>
               <KvRow
@@ -480,32 +403,7 @@ export function BodyCard() {
               />
             </>
           )}
-          {driftOverlayEnabled && (
-            <>
-              <SectionLabel>
-                <span className="inline-flex items-center gap-1">
-                  Snapshot difference
-                  <InfoTooltip label="What is snapshot difference?">
-                    {DRIFT_READOUT_COPY}
-                  </InfoTooltip>
-                </span>
-              </SectionLabel>
-              <p className="text-[10px] text-text-muted">
-                {[
-                  "MARS",
-                  "JUPITER",
-                  "SATURN",
-                  "URANUS",
-                  "NEPTUNE",
-                  "PLUTO",
-                ].includes(upperName ?? "")
-                  ? "Planetary system · last saved snapshot"
-                  : "Last saved snapshot"}
-              </p>
-              <KvRow k="Off by" valueRef={driftKmRef} accent />
-              <KvRow k="Angle off" valueRef={driftAngleRef} />
-            </>
-          )}
+          {driftOverlayEnabled && <SnapshotDifference key={upperName} body={upperName} />}
         </>
       )}
     </div>

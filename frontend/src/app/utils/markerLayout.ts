@@ -17,6 +17,7 @@ export function layoutMarkers(
   total: number,
   trackWidthPx: number,
   minGapPx = 10,
+  targetWidth = 0,
 ): MarkerCluster[] {
   if (total <= 1 || trackWidthPx <= 0) return [];
 
@@ -29,17 +30,24 @@ export function layoutMarkers(
     .sort((a, b) => a.local - b.local);
 
   const clusters: MarkerCluster[] = [];
-  let current: { leftPct: number; pxAnchor: number; events: SimEvent[] } | null =
-    null;
+  let current: {
+    leftPct: number;
+    pxAnchor: number;
+    events: SimEvent[];
+  } | null = null;
   const minGapFrac = minGapPx / trackWidthPx;
 
+  // Clamp the hit boxes before clustering. Otherwise two groups near an
+  // endpoint can overlap after the buttons are moved inside the track.
+  const inset = Math.min(0.5, targetWidth / (2 * trackWidthPx));
   for (const p of positioned) {
-    if (current && p.local - current.pxAnchor <= minGapFrac) {
+    const anchor = Math.max(inset, Math.min(1 - inset, p.local));
+    if (current && anchor - current.pxAnchor <= minGapFrac) {
       current.events.push(p.e);
     } else {
       current = {
-        leftPct: p.local * 100,
-        pxAnchor: p.local,
+        leftPct: anchor * 100,
+        pxAnchor: anchor,
         events: [p.e],
       };
       clusters.push(current);

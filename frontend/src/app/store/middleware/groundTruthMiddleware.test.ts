@@ -3,8 +3,10 @@ import { configureStore } from "@reduxjs/toolkit";
 import simulationReducer, {
   appendChunkToBuffer,
   setActiveBody,
+  setIsBodyActive,
   setCurrentTimeStepIndex,
   setLastSimRequest,
+  setSpeedMultiplier,
 } from "@/app/store/slices/SimulationSlice";
 import groundTruthReducer, {
   setOverlayEnabled,
@@ -26,7 +28,7 @@ vi.mock("@/app/dev/devSettingsStore", () => ({
 // are deterministic: timestamps[i] = T0 + i * HOUR_MS.
 const HOUR_MS = 3_600_000;
 const T0 = 1_750_000_000_000;
-const N = 9_000; // keyframes in the buffer (> LOOKAHEAD_KEYFRAMES = 4000)
+const N = 9_000;
 
 function chunkPayload(n: number, startMs: number) {
   const timestamps = new Float64Array(n);
@@ -105,9 +107,28 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     store.dispatch(setCurrentTimeStepIndex(idx));
     store.dispatch(setOverlayEnabled(true));
     store.dispatch(setActiveBody("Mars"));
-    await flush();
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(0);
+    else await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   }
+
+  it("skips unsupported bodies on selection, chunk arrival and playback", async () => {
+    const store = makeStore();
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(appendChunkToBuffer(chunkPayload(N, T0)));
+    store.dispatch(setOverlayEnabled(true));
+    for (const name of ["Sun", "Moon", "Charon", "Ceres", "Bennu"]) {
+      store.dispatch(setActiveBody(name));
+      store.dispatch(setCurrentTimeStepIndex(5000));
+      await flush();
+    }
+    store.dispatch(appendChunkToBuffer(chunkPayload(2, T0 + N * HOUR_MS)));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store.getState().groundTruth.trueTrack).toBeNull();
+    store.dispatch(setActiveBody("Pluto"));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it("refreshes the final paused seek after an in-flight request and throttle", async () => {
     const store = makeStore();
@@ -126,8 +147,8 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
 
   it("cancels a pending paused refresh on a new launch", async () => {
     const store = makeStore();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await setupCoveredAt(store, 0);
-    vi.useFakeTimers();
     store.dispatch(setCurrentTimeStepIndex(4500));
     store.dispatch(setCurrentTimeStepIndex(0));
     await vi.advanceTimersByTimeAsync(1);
@@ -146,18 +167,156 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     expect(store.getState().groundTruth.coveredByBody.MARS.fromMs).toBe(T0);
   });
 
-  it("retries a failed initial fetch on playback even without coverage", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 503 });
+  it("clips exact samples at both boundaries and stops requesting outside", async () => {
     const store = makeStore();
-    await setupCoveredAt(store, 0);
+    const first = Date.parse("1989-12-27T23:59:03.817Z");
+    const last = Date.parse("2150-01-21T23:58:50.815Z");
+    const data = chunkPayload(4, first);
+    data.timestamps = Float64Array.of(first - 1, first, last, last + 1);
+    data.referenceEpochs = Float64Array.of(-100, -99, 200, 201);
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(appendChunkToBuffer(data));
+    store.dispatch(setOverlayEnabled(true));
+    store.dispatch(setActiveBody("Mars"));
+    expect(fetchMock).not.toHaveBeenCalled();
     store.dispatch(setCurrentTimeStepIndex(1));
     await flush();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).referenceEpochs).toEqual(
+      [-99, 200],
+    );
+    nowMs += 4000;
+    store.dispatch(setCurrentTimeStepIndex(3));
+    store.dispatch(setCurrentTimeStepIndex(2));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a single supported snapshot in a live window", async () => {
+    const store = makeStore();
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(
+      appendChunkToBuffer(chunkPayload(5, Date.parse("2150-01-21T23:30Z"))),
+    );
+    store.dispatch(setOverlayEnabled(true));
+    store.dispatch(setActiveBody("Mars"));
+    await flush();
+    expect(
+      JSON.parse(fetchMock.mock.calls[0][1].body).referenceEpochs,
+    ).toHaveLength(1);
+  });
+
+  it.each([true, false])(
+    "respects rate limits during paused 16x playback, appends and focus changes (readable header %s)",
+    async (readable) => {
+      const store = makeStore();
+      fetchMock.mockResolvedValueOnce(
+        new Response(null, {
+          status: 429,
+          headers: readable ? { "Retry-After": "17" } : undefined,
+        }),
+      );
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await setupCoveredAt(store, 0);
+      for (let n = 0; n < 4; n++)
+        store.dispatch(setSpeedMultiplier("increase"));
+      store.dispatch(appendChunkToBuffer(chunkPayload(2, T0 + N * HOUR_MS)));
+      store.dispatch(setActiveBody("Earth"));
+      store.dispatch(setOverlayEnabled(false));
+      store.dispatch(setOverlayEnabled(true));
+      const justBefore = (readable ? 17_000 : 60_000) - 1;
+      nowMs += justBefore;
+      await vi.advanceTimersByTimeAsync(justBefore);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      nowMs++;
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body).body).toBe("EARTH");
+    },
+  );
+
+  it("keeps a rate limit even when a newer request owns the same body", async () => {
+    const store = makeStore();
+    let respond!: (response: Response) => void;
+    fetchMock.mockReturnValueOnce(
+      new Promise<Response>((resolve) => {
+        respond = resolve;
+      }),
+    );
+    await setupCoveredAt(store, 0);
+    store.dispatch(setOverlayEnabled(false));
+    store.dispatch(setOverlayEnabled(true));
+    await flush();
+    respond(
+      new Response(null, { status: 429, headers: { "Retry-After": "60" } }),
+    );
+    await flush();
+    expect(store.getState().request.errorMessage).toBeFalsy();
+    store.dispatch(setCurrentTimeStepIndex(4500));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps an HTTP date cooldown across a new simulation", async () => {
+    const store = makeStore();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 503,
+        headers: { "Retry-After": new Date(nowMs + 60000).toUTCString() },
+      }),
+    );
+    await setupCoveredAt(store, 0);
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(setActiveBody("Earth"));
+    nowMs += 59000;
+    await vi.advanceTimersByTimeAsync(59000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    nowMs += 1000;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("backs off transient failures and uses the most recent paused seek", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockRejectedValueOnce(new Error("offline"));
+    const store = makeStore();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await setupCoveredAt(store, 0);
+    store.dispatch(setCurrentTimeStepIndex(1));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    nowMs += 1000;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    store.dispatch(setCurrentTimeStepIndex(4500));
+    nowMs += 1999;
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    nowMs++;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(store.getState().groundTruth.coveredByBody.MARS.toMs).toBe(
+      T0 + 5500 * HOUR_MS,
+    );
+  });
+
+  it("stops permanent failures until an explicit retry", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 400 });
+    const store = makeStore();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await setupCoveredAt(store, 0);
+    nowMs += 60000;
+    store.dispatch(setCurrentTimeStepIndex(5));
+    store.dispatch(appendChunkToBuffer(chunkPayload(2, T0 + N * HOUR_MS)));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    store.dispatch(setOverlayEnabled(false));
+    store.dispatch(setOverlayEnabled(true));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("refetches when playback outruns coverage (the clip-freeze fix)", async () => {
     const store = makeStore();
-    await setupCoveredAt(store, 0); // coverage ends at timestamps[0 + 4000]
+    await setupCoveredAt(store, 0);
 
     store.dispatch(setCurrentTimeStepIndex(4_500));
     await flush();
@@ -170,7 +329,35 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     );
   });
 
-  it("rate-limits playback-driven attempts to one per 3 seconds", async () => {
+  it.each([1, -1])(
+    "covers successive exact windows at 16x in direction %i",
+    async (direction) => {
+      const store = makeStore();
+      const start = direction > 0 ? 0 : N - 1;
+      await setupCoveredAt(store, start);
+      const change = direction > 0 ? "increase" : "decrease";
+      for (let n = 0; n < (direction > 0 ? 4 : 5); n++) {
+        store.dispatch(setSpeedMultiplier(change));
+      }
+      await flush();
+      for (let tick = 1; tick <= 30; tick++) {
+        nowMs += 250;
+        const idx = start + direction * tick * 240;
+        const coverage = store.getState().groundTruth.coveredByBody.MARS;
+        expect(coverage.fromMs).toBeLessThanOrEqual(T0 + idx * HOUR_MS);
+        expect(coverage.toMs).toBeGreaterThanOrEqual(T0 + idx * HOUR_MS);
+        store.dispatch(setCurrentTimeStepIndex(idx));
+        await flush();
+      }
+      expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(11);
+      for (const [, req] of fetchMock.mock.calls)
+        expect(JSON.parse(req.body).referenceEpochs.length).toBeLessThanOrEqual(
+          2000,
+        );
+    },
+  );
+
+  it("rate-limits playback-driven attempts to one per 3 seconds at normal speed", async () => {
     const store = makeStore();
     await setupCoveredAt(store, 0);
 
@@ -178,8 +365,7 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // Still exhausted (coverage now ends at 8500; ask past it), but inside
-    // the throttle window: no new attempt.
+    // At the coverage edge but inside the throttle window.
     store.dispatch(setCurrentTimeStepIndex(5_500));
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -194,7 +380,7 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
   it("stops fetching once coverage reaches the buffer end", async () => {
     const store = makeStore();
     // Focus with the head deep enough that the initial fetch already covers
-    // through the final keyframe (idx + 4000 clamps at N-1).
+    // through the final keyframe (idx + 1000 clamps at N-1).
     await setupCoveredAt(store, 8_000);
 
     nowMs += 10_000;
@@ -268,6 +454,25 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     expect(store.getState().groundTruth.userFetchInFlight).toBe(false);
     await flush();
     expect(store.getState().groundTruth.userFetchInFlight).toBe(false);
+  });
+
+  it("ignores stale failures and stops fetching when the selection goes away", async () => {
+    const store = makeStore();
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    store.dispatch(setLastSimRequest(lastReq));
+    store.dispatch(appendChunkToBuffer(chunkPayload(N, T0)));
+    store.dispatch(setOverlayEnabled(true));
+    store.dispatch(setActiveBody("Mars"));
+    store.dispatch(setActiveBody("Moon"));
+    await flush();
+    expect(store.getState().request.errorMessage).toBeFalsy();
+    store.dispatch(setActiveBody("Mars"));
+    await flush();
+    store.dispatch(setIsBodyActive(false));
+    store.dispatch(setCurrentTimeStepIndex(4500));
+    await flush();
+    expect(store.getState().groundTruth.trueTrack).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("surfaces an error toast when a user-initiated fetch fails", async () => {

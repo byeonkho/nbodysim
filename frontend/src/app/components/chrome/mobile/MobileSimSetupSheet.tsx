@@ -1,35 +1,18 @@
 "use client";
 
-import { EpochInput, isSupportedEpoch } from "@/app/components/chrome/simSetup/EpochInput";
+import { EpochInput } from "@/app/components/chrome/simSetup/EpochInput";
 import { useState, useId } from "react";
-import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
+import { useSimulationSetup } from "@/app/components/chrome/simSetup/useSimulationSetup";
 import { Drawer } from "vaul";
-import { useDispatch } from "react-redux";
-import type { AppDispatch } from "@/app/store/Store";
-import { BODY_DISPLAY, type BodyKey } from "@/app/constants/BodyVisuals";
-import { DEFAULT_SELECTED } from "@/app/constants/BodyCatalog";
 import {
   FRAME_LABELS,
-  DEFAULT_FRAME,
   INTEGRATORS,
   TIME_UNITS,
   type TimeUnit,
 } from "@/app/constants/SimParams";
-import {
-  INTEGRATOR_DEFAULT_BUCKETS,
-  type FidelityBucket,
-} from "@/app/constants/PlaybackQuality";
 import { PlaybackQualityPicker } from "@/app/components/chrome/PlaybackQualityPicker";
 import { BodyCatalogPane } from "@/app/components/chrome/simSetup/BodyCatalogPane";
 import { formatTimeStep } from "@/app/utils/dateMath";
-import {
-  runSimulation,
-  PRESET_EPOCH,
-  PRESET_INTEGRATOR,
-  PRESET_TIME_UNIT,
-} from "@/app/utils/runSimulation";
-import { matchPresetClip } from "@/app/utils/presetClipMatch";
-import { runStaticClip } from "@/app/utils/runStaticClip";
 import {
   EPOCH_COPY,
   REFERENCE_FRAME_COPY,
@@ -118,125 +101,13 @@ export function MobileSimSetupSheet({
   open,
   onOpenChange,
 }: MobileSimSetupSheetProps) {
-  const dispatch = useDispatch<AppDispatch>();
   const formId = useId();
-
-  const [selectedBodies, setSelectedBodies] = useState<Set<BodyKey>>(
-    new Set(DEFAULT_SELECTED),
-  );
-  // Defaults derive from the shared preset constants so an untouched Run
-  // stays an exact match for the precomputed default clip; a literal here
-  // would silently break the interception if the constants ever moved.
-  const [epoch, setEpoch] = useState(PRESET_EPOCH);
-  const [frame, setFrame] = useState<string>(DEFAULT_FRAME);
-  const [integrator, setIntegrator] = useState<string>(PRESET_INTEGRATOR);
-  const [timeUnit, setTimeUnit] = useState<TimeUnit>(PRESET_TIME_UNIT);
-  const [fidelityBucket, setFidelityBucket] = useState<FidelityBucket>(
-    INTEGRATOR_DEFAULT_BUCKETS[integrator] ?? "medLow",
-  );
-  const [submitMsg, setSubmitMsg] = useState<string | null>(null);
-
-  // Reset the bucket to the new integrator's default when the integrator
-  // changes. Guarded set-state-in-render (not useEffect) to satisfy the
-  // repo's set-state-in-effect lint rule.
-  const [prevIntegrator, setPrevIntegrator] = useState<string>(integrator);
-  if (prevIntegrator !== integrator) {
-    setPrevIntegrator(integrator);
-    const def = INTEGRATOR_DEFAULT_BUCKETS[integrator];
-    if (def) setFidelityBucket(def);
-  }
-
-  const toggleBody = (key: BodyKey) =>
-    setSelectedBodies((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
-  const setMany = (keys: readonly BodyKey[], enable: boolean) =>
-    setSelectedBodies((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) {
-        if (enable) next.add(k);
-        else next.delete(k);
-      }
-      return next;
-    });
-
-  const setSelection = (keys: BodyKey[]) => setSelectedBodies(new Set(keys));
-
-  const invalidDraft = selectedBodies.size === 0 || !isSupportedEpoch(epoch);
-  const busy = submitMsg !== null;
-
-  const handleRun = async () => {
-    if (invalidDraft || busy) return;
-    const celestialBodyNames = Array.from(selectedBodies).map(
-      (k) => BODY_DISPLAY[k],
-    );
-
-    // A draft that exactly reproduces a canonical preset scenario plays the
-    // precomputed clip from the edge: no session, no backend wake, instant
-    // start. The embedded catalog's quick-select chips make this an easy
-    // state to reach on a phone; runStaticClip's budget guard falls back to
-    // the live path on clients whose buffer can't hold the clip.
-    const clipId = matchPresetClip({
-      bodyKeys: selectedBodies,
-      epoch,
-      frame,
-      integrator,
-      timeStepUnit: timeUnit,
-      fidelityBucket,
-    });
-    if (clipId !== null) {
-      setSubmitMsg("Starting simulation...");
-      let played: boolean | "superseded" = false;
-      const pending = runStaticClip(dispatch, clipId);
-      const clipEpoch = currentLaunchEpoch();
-      try {
-        played = await pending;
-      } catch {
-        // runStaticClip reports failure by returning false; this backstop
-        // keeps a future regression from stranding the disabled Run button.
-      }
-      if (played === "superseded" || !isCurrentLaunch(clipEpoch)) {
-        setSubmitMsg(null);
-        return;
-      }
-      if (played) {
-        setSubmitMsg(null);
-        onOpenChange(false);
-        return;
-      }
-      // Fall through to the live path WITHOUT clearing the message: the live
-      // branch re-sets the same text, and clearing first would flash the
-      // button back to enabled for one render.
-    }
-
-    setSubmitMsg("Starting simulation...");
-    try {
-      const ok = await runSimulation(
-        dispatch,
-        {
-          celestialBodyNames,
-          date: epoch,
-          frame,
-          integrator,
-          timeStepUnit: timeUnit,
-          fidelityBucket,
-        },
-        {
-          onRetry: () =>
-            setSubmitMsg(
-              "Waking up the simulator, this can take a few seconds...",
-            ),
-        },
-      );
-      if (ok) onOpenChange(false);
-    } finally {
-      setSubmitMsg(null);
-    }
-  };
+  const {
+    selectedBodies, toggleBody, setMany, setSelection,
+    epoch, setEpoch, frame, setFrame, integrator, setIntegrator,
+    timeUnit, setTimeUnit, fidelityBucket, setFidelityBucket,
+    invalidDraft, busy, submitMsg, handleSubmit,
+  } = useSimulationSetup(open, () => onOpenChange(false));
 
   // Mount guard: vaul renders server-side and the portal needs document.
   if (typeof document === "undefined") return null;
@@ -355,7 +226,7 @@ export function MobileSimSetupSheet({
             {/* Time unit + delta-t */}
             <Field
               controlId={`${formId}-time-unit`}
-              label="Time step"
+              label="Maximum time step"
               help={TIME_STEP_COPY}
             >
               <div className="flex items-center gap-3">
@@ -417,7 +288,7 @@ export function MobileSimSetupSheet({
               </span>
               <button
                 type="button"
-                onClick={() => void handleRun()}
+                onClick={handleSubmit}
                 disabled={invalidDraft || busy}
                 className="flex h-11 shrink-0 items-center gap-2 rounded-chip px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                 style={{

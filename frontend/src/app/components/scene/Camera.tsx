@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import type { SceneBounds } from "@/app/utils/labelLayout";
 import { OrbitControls } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useSelector, useStore } from "react-redux";
@@ -131,13 +132,33 @@ function writeBodyRenderedPositionInto(
 const EMPTY_PROPS_MAP: Map<string, UpperCachedProps> = new Map();
 const EMPTY_INDEX_MAP: Map<string, number> = new Map();
 
-const Camera: React.FC = () => {
-  const { camera } = useThree();
+const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
+  const { camera, size } = useThree();
+
+  // Shift the projection into the unobstructed part of the phone screen.
+  // OrbitControls still rotates around the real body and picking uses the
+  // same projection as the spheres, paths and labels.
+  useEffect(() => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return;
+    if (!bounds) {
+      camera.clearViewOffset();
+      return;
+    }
+    camera.setViewOffset(
+      size.width, size.height,
+      (size.width - bounds.left - bounds.right) / 2,
+      (size.height - bounds.top - bounds.bottom) / 2,
+      size.width, size.height,
+    );
+  }, [camera, size.width, size.height, bounds]);
   const controlsRef = useRef<OrbitControlsImpl>(null!);
   const activeBodyName: string | null = useSelector(selectActiveBodyName);
   const isBodyActive: boolean = useSelector(selectIsBodyActive);
   const simulationScale: SimulationScale = useSelector(selectSimulationScale);
-  const cameraPreset: CameraPreset = useSelector(selectCameraPreset);
+  // Mobile supplies scene bounds and always uses free orbit. Keep the
+  // desktop preference intact when the layout changes.
+  const desktopPreset = useSelector(selectCameraPreset);
+  const cameraPreset: CameraPreset = bounds ? "free" : desktopPreset;
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const { orbitDampingFactor } = useDevSettings();
   const store = useStore<RootState>();
@@ -418,7 +439,7 @@ const Camera: React.FC = () => {
           .add(safetyDirScratch.current);
       }
     }
-  });
+  }, -0.3);
 
   return (
     <OrbitControls

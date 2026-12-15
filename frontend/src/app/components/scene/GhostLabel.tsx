@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, type RefObject } from "react";
+import { useCallback, useRef, type RefObject } from "react";
+import type { SceneLabel } from "./LabelLayout";
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useSelector, useStore } from "react-redux";
@@ -29,7 +30,7 @@ import { computeOrbitalElements } from "@/app/utils/orbitalElements";
 import { worldRadius, worldDistanceFromParent } from "@/app/utils/scalePipeline";
 import { BODY_DISPLAY, toBodyKey } from "@/app/constants/BodyVisuals";
 
-// Two-line ghost label above each non-active body: NAME (uppercase, wide
+// Two-line ghost label near each non-active body: NAME (uppercase, wide
 // tracking) + AU sub. Position updates per frame; AU text updates every
 // ~0.5s at 60fps to avoid pointless DOM thrashing on slow-moving outer
 // planets.
@@ -38,9 +39,11 @@ const TEXT_THROTTLE_FRAMES = 30;
 
 export function GhostLabel({
   bodyName,
+  label,
   moonCount,
 }: {
   bodyName: string;
+  label: SceneLabel;
   /** When set (collapsed moon-parent), render a "☾N" aggregate chip. */
   moonCount?: number;
 }) {
@@ -49,6 +52,10 @@ export function GhostLabel({
   const hoveredBodyName = useSelector(selectHoveredBodyName);
   const store = useStore<RootState>();
 
+  const attachLabel = useCallback(
+    (node: HTMLDivElement | null) => label.attach(node),
+    [label],
+  );
   const groupRef = useRef<THREE.Group>(null!);
   const auRef = useRef<HTMLDivElement>(null);
   const bodyPosVec = useRef(new THREE.Vector3());
@@ -65,7 +72,7 @@ export function GhostLabel({
   const bodyIdxRef = useRef<number>(-1);
   const orbitingIdxRef = useRef<number>(-1);
   const resolvedBufferRef = useRef<object | null>(null);
-  const frameCounter = useRef(0);
+  const frameCounter = useRef(TEXT_THROTTLE_FRAMES);
   const lastAu = useRef<string>("");
 
   // Hover-expanded readout: the live Period / Speed values write to these
@@ -94,8 +101,9 @@ export function GhostLabel({
           p.name?.trim().toUpperCase() === orbitingNameUpper,
       )
     : undefined;
+  const hasParent = !!parentProps && orbitingNameUpper !== upperName;
   const parentRadiusM = parentProps?.radius ?? 0;
-  const parentMu = parentProps?.mu ?? 0;
+  const orbitalMu = properties?.orbitalMu ?? parentProps?.mu ?? 0;
 
   useFrame(() => {
     if (!groupRef.current || !properties) return;
@@ -110,6 +118,8 @@ export function GhostLabel({
       bodyIdxRef.current = -1;
       orbitingIdxRef.current = -1;
       resolvedBufferRef.current = buffer;
+      lastAu.current = "";
+      frameCounter.current = TEXT_THROTTLE_FRAMES;
     }
     // Lazy-resolve: one map pass per simulation, O(1) reads per frame after.
     if (bodyIdxRef.current === -1) {
@@ -179,6 +189,8 @@ export function GhostLabel({
       );
     }
 
+    label.track(groupRef.current.position, isHovered);
+
     // When hover turns on, force the throttled block to run this frame so the
     // expanded label populates immediately instead of after up to ~0.5s.
     if (isHovered && !wasHovered.current) {
@@ -189,7 +201,7 @@ export function GhostLabel({
     frameCounter.current++;
     if (frameCounter.current >= TEXT_THROTTLE_FRAMES) {
       frameCounter.current = 0;
-      if (orbitingIdx >= 0) {
+      if (hasParent && orbitingIdx >= 0) {
         readBodyPositionInto(orbitingPosVec.current, buffer, idx, orbitingIdx);
         // THREE.Vector3 is structurally a Vector3Simple (x/y/z fields); pass
         // the scratch vectors directly instead of copying into per-call
@@ -236,13 +248,13 @@ export function GhostLabel({
           }
           if (periodRef.current) {
             const elements =
-              parentMu > 0
+              orbitalMu > 0
                 ? computeOrbitalElements(
                     bodyStatePos.current,
                     bodyStateVel.current,
                     parStatePos.current,
                     parStateVel.current,
-                    parentMu,
+                    orbitalMu,
                   )
                 : null;
             periodRef.current.textContent = elements
@@ -252,7 +264,7 @@ export function GhostLabel({
         }
       }
     }
-  });
+  }, -0.2);
 
   if (!properties) return null;
 
@@ -261,38 +273,37 @@ export function GhostLabel({
 
   return (
     <group ref={groupRef}>
-      {/* Bottom-anchored: the label's bottom edge sits a fixed 34px above the
-          body and the block grows upward. drei's `center` is intentionally
-          omitted — it centers vertically too, which made the offset scale with
-          the label's height, so the hover-expanded label leapt upward and left
-          a gap below. translate(-50%, calc(-100% - 34px)) keeps the bottom
-          pinned regardless of how many rows are shown. */}
       <Html style={{ pointerEvents: "none" }}>
         <div
-          className="text-center font-medium uppercase"
+          ref={attachLabel}
+          data-scene-label={upperName}
+          className="w-max text-center font-medium uppercase"
           style={{
-            transform: "translate(-50%, calc(-100% - 34px))",
+            visibility: "hidden",
+            textShadow: "0 1px 3px #000, 0 0 6px #000",
             whiteSpace: "nowrap",
           }}
         >
           <div
             className="text-[9.5px]"
             style={{
-              color: "rgba(220,221,227,0.50)",
+              color: "rgba(220,221,227,0.85)",
               letterSpacing: "0.20em",
             }}
           >
             {display}
           </div>
-          <div
-            ref={auRef}
-            className="tabular mt-0.5 font-mono text-[8.5px]"
-            style={{ color: "rgba(220,221,227,0.32)" }}
-          />
+          {hasParent && (
+            <div
+              ref={auRef}
+              className="tabular mt-0.5 font-mono text-[8.5px]"
+              style={{ color: "rgba(220,221,227,0.62)" }}
+            />
+          )}
           {moonCount != null && moonCount > 0 && (
             <div
               className="mt-0.5 font-mono text-[8.5px] normal-case"
-              style={{ color: "rgba(220,221,227,0.40)", letterSpacing: "0.05em" }}
+              style={{ color: "rgba(220,221,227,0.70)", letterSpacing: "0.05em" }}
             >
               {`☾ ${moonCount} ${moonCount === 1 ? "moon" : "moons"}`}
             </div>
@@ -301,14 +312,14 @@ export function GhostLabel({
             <div
               className="mx-auto mt-1.5 w-max text-left normal-case"
               style={{
-                color: "rgba(220,221,227,0.55)",
+                color: "rgba(220,221,227,0.85)",
                 fontSize: "8px",
                 lineHeight: 1.55,
               }}
             >
               <StatRow label="Mass" value={formatMassKg(properties.mass)} />
               <StatRow label="Radius" value={formatRadiusKm(ownRadiusM)} />
-              {orbitingNameUpper && (
+              {hasParent && (
                 <>
                   <StatRow label="Period" valueRef={periodRef} />
                   <StatRow label="Speed" valueRef={speedRef} />

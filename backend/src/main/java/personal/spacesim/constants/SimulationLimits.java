@@ -9,6 +9,14 @@ public final class SimulationLimits {
 
     private SimulationLimits() {}
 
+    public static final int NOMINAL_STEPS = 10_000;
+
+    // A live transfer can be shorter but must make useful progress. A full
+    // unthinned first transfer includes the initial state as well as every step.
+    public static boolean validChunkLimit(int samples) {
+        return samples >= 100 && samples <= NOMINAL_STEPS + 1;
+    }
+
     /**
      * Maximum value of {@code keyframesPerKept} (K) accepted at /initialize
      * for fixed-step integrators (Euler, RK4). With CHUNK_SIZE=10000

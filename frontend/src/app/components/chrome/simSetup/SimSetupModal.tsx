@@ -1,28 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { finishTour, selectTourStep } from "@/app/store/slices/TourSlice";
 import type { AppDispatch } from "@/app/store/Store";
-import { BODY_DISPLAY, type BodyKey } from "@/app/constants/BodyVisuals";
-import { DEFAULT_SELECTED } from "@/app/constants/BodyCatalog";
-import { DEFAULT_FRAME, type TimeUnit } from "@/app/constants/SimParams";
-import {
-  INTEGRATOR_DEFAULT_BUCKETS,
-  type FidelityBucket,
-} from "@/app/constants/PlaybackQuality";
-import { isSupportedEpoch } from "@/app/components/chrome/simSetup/EpochInput";
+import { useSimulationSetup } from "./useSimulationSetup";
 import { SimParamsPane } from "@/app/components/chrome/simSetup/SimParamsPane";
 import { BodyCatalogPane } from "@/app/components/chrome/simSetup/BodyCatalogPane";
-import { matchPresetClip } from "@/app/utils/presetClipMatch";
-import { runStaticClip } from "@/app/utils/runStaticClip";
-import {
-  runSimulation,
-  PRESET_EPOCH,
-  PRESET_INTEGRATOR,
-  PRESET_TIME_UNIT,
-} from "@/app/utils/runSimulation";
 
 // Centered two-pane Sim Setup modal: simulation params (left) + body catalog
 // (right). Replaces the left-anchored SimSetupDrawer. Radix Dialog substrate is
@@ -38,119 +22,17 @@ interface SimSetupModalProps {
 export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
   const dispatch = useDispatch<AppDispatch>();
 
-  const [selectedBodies, setSelectedBodies] = useState<Set<BodyKey>>(
-    new Set(DEFAULT_SELECTED),
-  );
-  // Defaults derive from the shared preset constants so an untouched Run
-  // stays an exact match for the precomputed default clip; a literal here
-  // would silently break the interception if the constants ever moved.
-  const [epoch, setEpoch] = useState(PRESET_EPOCH);
-  const [frame, setFrame] = useState<string>(DEFAULT_FRAME);
-  const [integrator, setIntegrator] = useState<string>(PRESET_INTEGRATOR);
-  const [timeUnit, setTimeUnit] = useState<TimeUnit>(PRESET_TIME_UNIT);
-  const [fidelityBucket, setFidelityBucket] = useState<FidelityBucket>(
-    INTEGRATOR_DEFAULT_BUCKETS[integrator] ?? "medLow",
-  );
-  // Non-null while a Run is in flight; holds the button's progress label
-  // ("Starting…", then "Waking up…" if the backend is cold-starting).
-  const [submitMsg, setSubmitMsg] = useState<string | null>(null);
-
-  // Reset the bucket to the new integrator's landing default when integrator
-  // changes. Guarded set-state-in-render (not useEffect) to satisfy the repo's
-  // set-state-in-effect lint rule and produce one render with the new default.
-  const [prevIntegrator, setPrevIntegrator] = useState<string>(integrator);
-  if (prevIntegrator !== integrator) {
-    setPrevIntegrator(integrator);
-    const def = INTEGRATOR_DEFAULT_BUCKETS[integrator];
-    if (def) setFidelityBucket(def);
-  }
-
-  const toggleBody = (key: BodyKey) =>
-    setSelectedBodies((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-
-  const setMany = (keys: readonly BodyKey[], enable: boolean) =>
-    setSelectedBodies((prev) => {
-      const next = new Set(prev);
-      for (const k of keys) {
-        if (enable) next.add(k);
-        else next.delete(k);
-      }
-      return next;
-    });
-
-  const setSelection = (keys: BodyKey[]) => setSelectedBodies(new Set(keys));
-
+  const tourStep = useSelector(selectTourStep);
+  const {
+    selectedBodies, toggleBody, setMany, setSelection,
+    epoch, setEpoch, frame, setFrame, integrator, setIntegrator,
+    timeUnit, setTimeUnit, fidelityBucket, setFidelityBucket,
+    invalidDraft, busy, submitMsg, handleSubmit, reset,
+  } = useSimulationSetup(open, () => {
+    if (tourStep === "setup") dispatch(finishTour());
+    onOpenChange(false);
+  });
   const enabled = selectedBodies.size;
-  const invalidDraft = enabled === 0 || !isSupportedEpoch(epoch);
-  const busy = submitMsg !== null;
-
-  const handleSubmit = async () => {
-    if (invalidDraft || busy) return;
-    const celestialBodyNames = Array.from(selectedBodies).map(
-      (k) => BODY_DISPLAY[k],
-    );
-
-    // A draft that exactly reproduces a canonical preset scenario plays the
-    // precomputed clip from the edge: no session, no backend wake, instant
-    // start. Falls through to the live path if the asset is unreachable.
-    const clipId = matchPresetClip({
-      bodyKeys: selectedBodies,
-      epoch,
-      frame,
-      integrator,
-      timeStepUnit: timeUnit,
-      fidelityBucket,
-    });
-    if (clipId !== null) {
-      setSubmitMsg("Starting simulation…");
-      let played: boolean | "superseded" = false;
-      const pending = runStaticClip(dispatch, clipId);
-      const clipEpoch = currentLaunchEpoch();
-      try {
-        played = await pending;
-      } catch {
-        // runStaticClip reports failure by returning false; this backstop
-        // keeps a future regression from stranding the disabled Run button.
-      }
-      if (played === "superseded" || !isCurrentLaunch(clipEpoch)) {
-        setSubmitMsg(null);
-        return;
-      }
-      if (played) {
-        setSubmitMsg(null);
-        onOpenChange(false);
-        return;
-      }
-      // Fall through to the live path WITHOUT clearing the message: the live
-      // branch re-sets the same text, and clearing first would flash the
-      // button back to enabled for one render.
-    }
-
-    const requestPayload = {
-      celestialBodyNames,
-      date: epoch,
-      frame,
-      integrator,
-      timeStepUnit: timeUnit,
-      fidelityBucket,
-    };
-    setSubmitMsg("Starting simulation…");
-    try {
-      const ok = await runSimulation(dispatch, requestPayload, {
-        onRetry: () =>
-          setSubmitMsg("Waking up the simulator, this can take a few seconds…"),
-      });
-      if (!ok) return;
-      onOpenChange(false);
-    } finally {
-      setSubmitMsg(null);
-    }
-  };
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -256,7 +138,7 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
           >
             <button
               type="button"
-              onClick={() => setSelection(DEFAULT_SELECTED)}
+              onClick={reset}
               className="text-dim text-[12.5px]"
               style={{ letterSpacing: "-0.005em" }}
             >

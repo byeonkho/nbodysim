@@ -14,7 +14,7 @@ journey("builder controls have visible accessible labels", async (j) => {
     "Epoch",
     "Reference frame",
     "Integrator",
-    desktop ? "Time unit" : "Time step",
+    desktop ? "Time unit" : "Maximum time step",
   ]) {
     const control = builder.getByLabel(name, { exact: true });
     await expect(control).toHaveCount(1);
@@ -162,6 +162,13 @@ journey(
       release();
       await settled;
       await j.page.setViewportSize({ width: 1280, height: 800 });
+      // The desktop dialog remounts after the viewport change. Wait for
+      // its focus trap before sending Escape to the new desktop layout.
+      await expect(
+        j.page
+          .locator('[role="dialog"]:focus-within')
+          .filter({ has: j.page.getByTestId("run-sim") }),
+      ).toBeVisible();
       await j.page.keyboard.press("Escape");
       await expect(
         j.page.getByRole("dialog", { name: "Configure simulation" }),

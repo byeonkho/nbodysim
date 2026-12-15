@@ -1,3 +1,4 @@
+import { readPreference, writePreference } from "@/app/utils/preferences";
 import {
   createAction,
   createSelector,
@@ -14,6 +15,7 @@ import {
   computeBufferCapacity,
   createChunkBuffer,
   getTimestampAsIsoString,
+  maxLiveChunkSamples,
   selectBufferByteBudget,
 } from "@/app/store/chunkBuffer";
 import SimConstants, {
@@ -53,19 +55,22 @@ export type CelestialBodyProperties = Partial<CelestialBodyWire> & {
 };
 
 interface SimulationMetadata {
+  bufferByteBudget?: number;
   sessionID: string;
+  effectiveStepSeconds?: number;
 }
 
 // Snapshot of the most recent SimParams form submission. Surfaces as the
 // real values for Frame / Integrator / Δt readouts in the top status
 // strip; also feeds the BUFFER seconds calculation. Distinct from
-// `simulationMetaData` (which is sessionID only — backend-driven).
+// `simulationMetaData` (server session details).
 export interface LastSimRequest {
   celestialBodyNames: string[];
   date: string;
   frame: string;
   integrator: string;
   timeStepUnit: string;
+  effectiveStepSeconds?: number;
   /** Fidelity bucket — populated by the Sim Setup modal. Optional for
    * backwards-compat with any preserved request that pre-dates it. */
   fidelityBucket?: string;
@@ -86,9 +91,22 @@ export interface SimulationScale {
 
 export type CameraPreset = "top-down" | "free";
 
-// Backend snapshots are always Sun-relative, so display-frame switching is a
-// render-time pivot subtraction and never requires a buffer flush or resubmit.
-export type DisplayFrame = "helio" | "geo";
+// With no Sun or Earth selected, positions are in the integration frame.
+type FramePreference = "helio" | "geo";
+export type DisplayFrame = FramePreference | "native";
+
+function availableFrames(
+  bodies: CelestialBodyProperties[],
+): DisplayFrame | "both" {
+  let sun = false;
+  let earth = false;
+  for (const body of bodies) {
+    const name = body.name?.trim().toUpperCase();
+    if (name === "EARTH") earth = true;
+    if (name === "SUN") sun = true;
+  }
+  return sun ? (earth ? "both" : "helio") : earth ? "geo" : "native";
+}
 
 export interface SimulationParameters {
   celestialBodyPropertiesList: CelestialBodyProperties[];
@@ -115,18 +133,21 @@ const DISPLAY_FRAME_STORAGE_KEY = "spacesim.displayFrame";
 // only inside a useEffect, then dispatch setDisplayFrame / setCameraPreset
 // to reconcile the store. See PrefsHydrator.tsx.
 export function readStoredCameraPreset(): CameraPreset | null {
-  if (typeof window === "undefined") return null;
-  const stored = window.localStorage.getItem(CAMERA_PRESET_STORAGE_KEY);
+  const stored = readPreference(CAMERA_PRESET_STORAGE_KEY);
   return stored === "free" || stored === "top-down" ? stored : null;
 }
 
-export function readStoredDisplayFrame(): DisplayFrame | null {
-  if (typeof window === "undefined") return null;
-  const stored = window.localStorage.getItem(DISPLAY_FRAME_STORAGE_KEY);
+export function readStoredDisplayFrame(): FramePreference | null {
+  const stored = readPreference(DISPLAY_FRAME_STORAGE_KEY);
   return stored === "geo" || stored === "helio" ? stored : null;
 }
 
 interface SimulationState {
+  preferredFrame: FramePreference;
+  availableFrames: DisplayFrame | "both";
+  sessionExpired: boolean;
+  // For the next live launch only. A clip must never prefetch this session.
+  pendingReleaseSessionID?: string;
   activeBodyState: ActiveBodyState;
   // Body currently under the cursor in the 3D scene (hover, not click).
   // Drives the hover-expanded ghost label. Separate from activeBodyState
@@ -144,6 +165,9 @@ interface SimulationState {
 }
 
 const initialState: SimulationState = {
+  preferredFrame: "helio",
+  availableFrames: "native",
+  sessionExpired: false,
   activeBodyState: {
     isBodyActive: false,
     activeBodyName: null,
@@ -171,6 +195,43 @@ const initialState: SimulationState = {
     currentTimeStepIndex: 0,
   },
 };
+
+// This runs on every tick. Read only scalar fields, independent of how much
+// history the buffer holds. A live forward edge can move on the next append.
+function playbackBoundary(state: SimulationState) {
+  const buffer = state.chunkBuffer;
+  if (!buffer || !buffer.totalTimesteps) return null;
+  const {
+    currentTimeStepIndex: index,
+    speedMultiplier,
+    isPaused,
+  } = state.timeState;
+  if (speedMultiplier < 0) {
+    if (index > 0) return null;
+    return buffer.bufferStartTimestep > 0 ? "earliest" : "start";
+  }
+  if (index < buffer.totalTimesteps - 1) return null;
+  if (state.simulationParameters.simulationMetaData?.sessionID) {
+    return isPaused ? null : "buffering";
+  }
+  return state.sessionExpired ? "ended" : "complete";
+}
+
+function stopAtBoundary(state: SimulationState) {
+  const edge = playbackBoundary(state);
+  if (edge && edge !== "buffering") state.timeState.isPaused = true;
+}
+
+function chooseFrame(state: SimulationState, frame: FramePreference) {
+  state.preferredFrame = frame;
+  if (
+    state.availableFrames === "both" ||
+    state.simulationParameters.celestialBodyPropertiesList.length === 0
+  ) {
+    state.simulationParameters.displayFrame = frame;
+  }
+  writePreference(DISPLAY_FRAME_STORAGE_KEY, frame);
+}
 
 interface AppendChunkPayload {
   bodyNames: string[];
@@ -208,6 +269,7 @@ export const simulationSlice = createSlice({
       // active session, so a resubmit preserves them while rebuilding session
       // state.
       state.chunkBuffer = null;
+      state.sessionExpired = false;
       state.hasReceivedFirstChunk = false;
       state.chunksAppended = 0;
       state.timeState = {
@@ -221,9 +283,20 @@ export const simulationSlice = createSlice({
       };
       state.hoveredBodyName = null;
 
+      state.availableFrames = availableFrames(
+        action.payload.celestialBodyPropertiesList,
+      );
+      state.pendingReleaseSessionID = action.payload.simulationMetaData
+        ? undefined
+        : state.simulationParameters.simulationMetaData?.sessionID ??
+          state.pendingReleaseSessionID;
       state.simulationParameters = {
         ...state.simulationParameters,
         ...action.payload,
+        displayFrame:
+          state.availableFrames === "both"
+            ? state.preferredFrame
+            : state.availableFrames,
       };
 
       if (state.simulationParameters?.celestialBodyPropertiesList) {
@@ -246,7 +319,9 @@ export const simulationSlice = createSlice({
 
       // First chunk creates the buffer at the session-start capacity.
       if (state.chunkBuffer === null) {
-        const byteBudget = selectBufferByteBudget();
+        const byteBudget =
+          state.simulationParameters.simulationMetaData?.bufferByteBudget ??
+          selectBufferByteBudget();
         const capacity = computeBufferCapacity(payload.bodyCount, byteBudget);
         state.chunkBuffer = createChunkBuffer(payload.bodyNames, capacity);
         console.info(
@@ -314,6 +389,8 @@ export const simulationSlice = createSlice({
 
       state.hasReceivedFirstChunk = true;
       state.chunksAppended += 1;
+      // The user may have selected reverse before the first sample existed.
+      stopAtBoundary(state);
     },
 
     // Marks the live session gone WITHOUT wiping the buffer: the prefetch loop
@@ -323,9 +400,21 @@ export const simulationSlice = createSlice({
     // (409).
     expireSession: (state) => {
       state.simulationParameters.simulationMetaData = null;
+      state.sessionExpired = true;
+      stopAtBoundary(state);
     },
 
     togglePause: (state) => {
+      if (state.timeState.isPaused) {
+        const edge = playbackBoundary(state);
+        if (edge === "complete" || edge === "ended") {
+          state.timeState.currentTimeStepIndex = 0;
+        } else if (edge === "start" || edge === "earliest") {
+          state.timeState.speedMultiplier = Math.abs(
+            state.timeState.speedMultiplier,
+          );
+        }
+      }
       state.timeState.isPaused = !state.timeState.isPaused;
     },
     toggleShowGrid: (state) => {
@@ -351,10 +440,12 @@ export const simulationSlice = createSlice({
 
     setIsPaused: (state, action: PayloadAction<boolean>) => {
       state.timeState.isPaused = action.payload;
+      if (!action.payload) stopAtBoundary(state);
     },
 
     setCurrentTimeStepIndex: (state, action: PayloadAction<number>) => {
       state.timeState.currentTimeStepIndex = action.payload;
+      stopAtBoundary(state);
     },
     setSpeedMultiplier: (state, action: PayloadAction<string>) => {
       const { speedMultiplier } = state.timeState;
@@ -380,6 +471,7 @@ export const simulationSlice = createSlice({
         Math.max(newMultiplier, -SimConstants.MAX_SPEED_MULTIPLIER),
         SimConstants.MAX_SPEED_MULTIPLIER,
       );
+      stopAtBoundary(state);
     },
     setActiveBody: (state: SimulationState, action: PayloadAction<string>) => {
       state.activeBodyState.activeBodyName = action.payload;
@@ -412,35 +504,24 @@ export const simulationSlice = createSlice({
           ? "free"
           : "top-down";
       state.simulationParameters.cameraPreset = next;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(CAMERA_PRESET_STORAGE_KEY, next);
-      }
+      writePreference(CAMERA_PRESET_STORAGE_KEY, next);
     },
     setCameraPreset: (
       state: SimulationState,
       action: PayloadAction<CameraPreset>,
     ) => {
       state.simulationParameters.cameraPreset = action.payload;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(CAMERA_PRESET_STORAGE_KEY, action.payload);
-      }
+      writePreference(CAMERA_PRESET_STORAGE_KEY, action.payload);
     },
     cycleDisplayFrame: (state: SimulationState) => {
-      const next: DisplayFrame =
-        state.simulationParameters.displayFrame === "helio" ? "geo" : "helio";
-      state.simulationParameters.displayFrame = next;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(DISPLAY_FRAME_STORAGE_KEY, next);
-      }
+      if (state.availableFrames !== "both") return;
+      chooseFrame(
+        state,
+        state.simulationParameters.displayFrame === "helio" ? "geo" : "helio",
+      );
     },
-    setDisplayFrame: (
-      state: SimulationState,
-      action: PayloadAction<DisplayFrame>,
-    ) => {
-      state.simulationParameters.displayFrame = action.payload;
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(DISPLAY_FRAME_STORAGE_KEY, action.payload);
-      }
+    setDisplayFrame: (state, action: PayloadAction<FramePreference>) => {
+      chooseFrame(state, action.payload);
     },
     setIsBodyActive: (
       state: SimulationState,
@@ -515,6 +596,9 @@ export const simulationUpdateDataMiddleware: Middleware =
 
       if (
         remaining <= threshold &&
+        (!buffer ||
+          remaining <=
+            buffer.capacity - maxLiveChunkSamples(buffer.capacity)) &&
         !state.request.isRequestInProgress &&
         !state.request.isLaunchInProgress
       ) {
@@ -615,6 +699,19 @@ export const selectLastSimRequest = (state: RootState) =>
 
 export const selectCameraPreset = (state: RootState) =>
   state.simulation.simulationParameters?.cameraPreset ?? "top-down";
+
+export const selectPlaybackBoundary = (state: RootState) =>
+  playbackBoundary(state.simulation);
+
+export const selectCanCycleFrame = (state: RootState) =>
+  state.simulation.availableFrames === "both";
+
+export const selectFrameLabel = (state: RootState) => {
+  const { displayFrame, lastRequest } = state.simulation.simulationParameters;
+  if (displayFrame === "native")
+    return lastRequest?.frame ?? "Simulation frame";
+  return displayFrame === "geo" ? "Geocentric" : "Heliocentric";
+};
 
 export const selectDisplayFrame = (state: RootState): DisplayFrame =>
   state.simulation.simulationParameters?.displayFrame ?? "helio";

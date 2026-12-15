@@ -12,8 +12,8 @@ const event = (timeIndex?: number): LogEvent => ({
 });
 
 describe("eventSeekLocalIndex", () => {
-  it("returns a rounded local index for a retained event", () => {
-    expect(eventSeekLocalIndex(event(12.4), 10, 5)).toBe(2);
+  it("preserves the fractional local index for a retained event", () => {
+    expect(eventSeekLocalIndex(event(12.4), 10, 5)).toBeCloseTo(2.4);
   });
 
   it("returns null when history has no current-run target", () => {

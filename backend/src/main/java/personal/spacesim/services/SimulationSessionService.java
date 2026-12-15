@@ -114,6 +114,20 @@ public class SimulationSessionService {
             int keyframesPerKept,
             int targetSnapshotsPerChunk
     ) {
+        return createSimulation(celestialBodyNames, frame, integrator, simStartDate, timeStep,
+                keyframesPerKept, targetSnapshotsPerChunk, null);
+    }
+
+    public String createSimulation(
+            List<String> celestialBodyNames,
+            String frame,
+            String integrator,
+            AbsoluteDate simStartDate,
+            String timeStep,
+            int keyframesPerKept,
+            int targetSnapshotsPerChunk,
+            Integer maxChunkSamples
+    ) {
         if (!sessionSlots.tryAcquire()) {
             throw new SessionCapacityExceededException(
                     "Server at capacity (" + maxSessions + " concurrent sessions)");
@@ -124,6 +138,7 @@ public class SimulationSessionService {
             Simulation simulation = simulationFactory.createSimulation(
                     sessionID, celestialBodyNames, frame, integrator, simStartDate,
                     timeStep, keyframesPerKept, targetSnapshotsPerChunk);
+            if (maxChunkSamples != null) simulation.limitChunkSamples(maxChunkSamples);
             sessions.put(sessionID, new SimulationSessionState(
                     simulation, currentTimeMillis.getAsLong()));
             registered = true;
@@ -140,7 +155,8 @@ public class SimulationSessionService {
             throw sessionNotFound(sessionID);
         }
         List<CelestialBodyWrapper> celestialBodyList = simulation.getCelestialBodies();
-        SimulationResponseMetadata metadata = new SimulationResponseMetadata(sessionID);
+        SimulationResponseMetadata metadata = new SimulationResponseMetadata(
+                sessionID, simulation.getEffectiveStepSeconds());
         return new SimulationResponseDTO(celestialBodyList, metadata);
     }
 

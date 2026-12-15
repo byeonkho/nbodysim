@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
-import { selectHasReceivedFirstChunk } from "@/app/store/slices/SimulationSlice";
+import { selectHasReceivedFirstChunk, selectIsBodyActive } from "@/app/store/slices/SimulationSlice";
+import { selectEventPickerOpen } from "@/app/store/slices/UISlice";
 import { useTourTarget } from "@/app/components/interface/tour/useTourTarget";
 import {
   MOBILE_TOUR_STEPS,
   MOBILE_TOUR_SEEN_KEY,
 } from "@/app/constants/mobileTourSteps";
-import { MOBILE_DOCK_CLEARANCE } from "@/app/constants/mobileLayout";
+import { readPreference, writePreference } from "@/app/utils/preferences";
 import { MobileTourCard } from "./MobileTourCard";
 
 // Scene dim for welcome/done and for the build spotlight. Kept light so the
@@ -24,7 +25,7 @@ const SPOTLIGHT_SHADOW =
 
 function readSeen(): boolean {
   if (typeof window === "undefined") return true; // SSR: never show server-side
-  return window.localStorage.getItem(MOBILE_TOUR_SEEN_KEY) === "1";
+  return readPreference(MOBILE_TOUR_SEEN_KEY) === "1";
 }
 
 export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean }) {
@@ -40,11 +41,15 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
 
   // Derived, not an effect: true when the scene goes live (first chunk buffered)
   // on a first visit, false once finished or skipped.
-  const active = !seen && hasFirstChunk && !finished;
+  // A visitor can follow the inspect prompt and open the body sheet. Resume
+  // at the same step once the sheet closes and its controls are back.
+  const inspecting = useSelector(selectIsBodyActive);
+  const picking = useSelector(selectEventPickerOpen);
+  const active = !seen && hasFirstChunk && !finished && !inspecting && !picking;
 
   const step = active ? MOBILE_TOUR_STEPS[stepIndex] : null;
 
-  // Resolve the build button's rect only on its step (null otherwise).
+  // Only measure visible controls.
   const rect = useTourTarget(step?.target ?? null);
 
   // Move focus into the card when a step appears (a11y). No setState here, so
@@ -70,10 +75,10 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
   // set-state-in-effect rule, and it covers every finish path (Next on the last
   // step, Skip, and the build-FAB latch above).
   useEffect(() => {
-    if (finished) window.localStorage.setItem(MOBILE_TOUR_SEEN_KEY, "1");
+    if (finished) writePreference(MOBILE_TOUR_SEEN_KEY, "1");
   }, [finished]);
 
-  if (!active || !step || typeof document === "undefined") return null;
+  if (!active || !step || buildSheetOpen || typeof document === "undefined") return null;
 
   const isLast = stepIndex === MOBILE_TOUR_STEPS.length - 1;
 
@@ -102,7 +107,7 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
   // aligned to the spotlight's left and clamped into the viewport: below a
   // target in the top half of the screen (the rail), above one in the bottom
   // half (the build FAB), so the card never runs off an edge. Otherwise the
-  // card is centered, or docked above the collapsed control sheet peek.
+  // card is centered or sits below the rail, clear of the expanding dock.
   const CARD_MARGIN = 12;
   let cardWrap: CSSProperties;
   if (spotlight) {
@@ -115,46 +120,34 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
     // half (the build FAB), so the card never runs off the screen edge.
     const targetMid = spotlight.top + spotlight.height / 2;
     cardWrap =
-      targetMid < window.innerHeight / 2
-        ? { left, top: spotlight.top + spotlight.height + CARD_MARGIN }
-        : { left, bottom: window.innerHeight - spotlight.top + CARD_MARGIN };
-  } else if (step.placement === "bottom") {
-    cardWrap = {
-      left: "50%",
-      bottom: MOBILE_DOCK_CLEARANCE,
-      transform: "translateX(-50%)",
-    };
+      step.id === "build" && spotlight.left >= cardW + 2 * CARD_MARGIN
+        ? { left: spotlight.left - cardW - CARD_MARGIN, top: "50%", transform: "translateY(-50%)" }
+        : targetMid < window.innerHeight / 2
+          ? { left, top: spotlight.top + spotlight.height + CARD_MARGIN }
+          : { left, bottom: window.innerHeight - spotlight.top + CARD_MARGIN };
+  } else if (step.placement === "below-rail") {
+    // CSS tracks orientation changes even when there is no spotlight.
+    cardWrap = { top: "calc(var(--mobile-rail) + 8px)" };
   } else {
     cardWrap = { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
   }
 
-  // The spotlight provides its own dim; otherwise a light scrim, or a fully
-  // transparent (but pointer-capturing) layer for the gesture steps.
-  const backdrop = spotlight
-    ? "transparent"
-    : step.dim === "light"
-      ? SCRIM
-      : "transparent";
+  // Allow both the spotlighted controls and the gesture lesson to receive input.
+  const modal = step.dim === "light" && !spotlight;
 
   return createPortal(
-    // The z-[60] wrapper is full-screen, so it must be pointer-transparent or
-    // it swallows taps meant for a spotlit element (the build FAB) even when the
-    // capturer below is pointer-none. Blocking is delegated to the capturer; the
-    // card opts its buttons back into pointer events.
     <div className="fixed inset-0 z-[60]" style={{ pointerEvents: "none" }}>
-      {/* Full-screen capturer: makes the tour modal (blocks scene taps). The
-          scene keeps animating behind it, which is the "celebrate" beat.
-          On spotlighted steps the capturer is pointer-none so taps pass
-          through to the spotlit element (e.g. the build FAB). */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0"
-        style={{ background: backdrop, pointerEvents: spotlight ? "none" : "auto" }}
-      />
-      {/* Build-step spotlight: dims everything but the button and rings it. */}
+      {modal && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto fixed inset-0"
+          style={{ background: SCRIM }}
+        />
+      )}
       {spotlight && (
         <div
           aria-hidden="true"
+          data-testid="mobile-tour-spotlight"
           className="fixed"
           style={{
             left: spotlight.left,
@@ -168,7 +161,14 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
         />
       )}
 
-      <div className="fixed" style={{ ...cardWrap, pointerEvents: "auto" }}>
+      <div
+        className={
+          !spotlight && step.placement === "below-rail"
+            ? "fixed mobile-gesture-lesson"
+            : "fixed"
+        }
+        style={{ ...cardWrap, pointerEvents: "auto" }}
+      >
         <MobileTourCard
           ref={cardRef}
           eyebrow={step.eyebrow}

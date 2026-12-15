@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static personal.spacesim.constants.SimulationLimits.NOMINAL_STEPS;
+import static personal.spacesim.constants.SimulationLimits.validChunkLimit;
 import static personal.spacesim.simulation.state.GlobalState.COORDS_PER_BODY;
 
 @Getter
@@ -31,8 +33,9 @@ public class Simulation {
     private Integrator integrator;
     private final NBodyDerivatives derivatives;
     private String timeStepUnit;
+    private final double effectiveStepSeconds;
     private boolean hasEmittedInitialFrame = false;
-    private static final int TIMESTEPS_TO_RUN = 10_000;
+    private int stepsPerChunk = NOMINAL_STEPS;
 
     /**
      * DP853's derivative evaluations per accepted, interpolated step under
@@ -221,10 +224,22 @@ public class Simulation {
                             + ": a single snapshot has no time gap, so the emission loop cannot terminate.");
         }
 
+        // Cache Sun index so snapshot Sun-relative shifting doesn't re-search
+        // the body list every timestep.
+        int sunIdx = -1;
+        for (int i = 0; i < celestialBodies.size(); i++) {
+            if (celestialBodies.get(i).getName().equalsIgnoreCase("sun")) {
+                sunIdx = i;
+                break;
+            }
+        }
+        this.sunIndex = sunIdx;
+
         // Pre-compute the time-gap (sim seconds between adjacent emissions)
         // from N and the per-chunk duration. (N-1) gaps span N samples.
         // Only meaningful for the adaptive path; 0.0 otherwise.
-        double chunkDurationSeconds = TIMESTEPS_TO_RUN * convertTimeStep(timeStepUnit);
+        this.effectiveStepSeconds = configureOrbits(convertTimeStep(timeStepUnit));
+        double chunkDurationSeconds = NOMINAL_STEPS * effectiveStepSeconds;
         this.targetGapSeconds = isAdaptiveIntegrator && targetSnapshotsPerChunk > 1
                 ? chunkDurationSeconds / (targetSnapshotsPerChunk - 1)
                 : 0.0;
@@ -236,17 +251,6 @@ public class Simulation {
         GlobalState initial = GlobalState.pack(celestialBodies);
         this.currentStateBuffer = initial.data().clone();
         this.nextStateBuffer = new double[currentStateBuffer.length];
-
-        // Cache Sun index so snapshot Sun-relative shifting doesn't re-search
-        // the body list every timestep.
-        int sunIdx = -1;
-        for (int i = 0; i < celestialBodies.size(); i++) {
-            if (celestialBodies.get(i).getName().equalsIgnoreCase("sun")) {
-                sunIdx = i;
-                break;
-            }
-        }
-        this.sunIndex = sunIdx;
 
         // E₀ captured from the initial state. Stored absolute so per-
         // emission readers can compute (E - e0) / |e0| with the
@@ -260,8 +264,56 @@ public class Simulation {
      */
     private AbsoluteDate stepStartDate;
 
+    /**
+     * Resolve each pair once, after planetary systems are split. Relative
+     * acceleration includes the child's pull on the parent only for massive
+     * children. Use the circular period at the initial pair distance as a
+     * local timescale, independent of the playback quality setting.
+     *
+     * Fixed steps target 160 steps per orbit, leaving about eight samples
+     * even at 1-in-20 thinning. Adaptive integration resolves the dynamics
+     * internally, so 32 outer steps suffice for the sparsest 3000 samples
+     * per 10000 steps. Keep chunk work and storage bounded by shortening
+     * the simulated interval instead of multiplying the number of steps.
+     */
+    private double configureOrbits(double requestedSeconds) {
+        double step = requestedSeconds;
+        int stepsPerOrbit = isAdaptiveIntegrator ? 32 : 160;
+        for (int i = 0; i < celestialBodies.size(); i++) {
+            CelestialBodyWrapper child = celestialBodies.get(i);
+            for (int j = 0; j < massiveCount; j++) {
+                CelestialBodyWrapper parent = celestialBodies.get(j);
+                if (i == j || !parent.getName().equalsIgnoreCase(child.getOrbitingBody())) continue;
+                double pairMu = parent.getMu() + (i < massiveCount ? child.getMu() : 0);
+                child.setOrbitalMu(pairMu);
+                if (pairMu > 0) {
+                    double r = child.getPosition().distance(parent.getPosition());
+                    double period = 2 * Math.PI * Math.sqrt(r * r * r / pairMu);
+                    step = Math.min(step, Math.max(1, Math.floor(period / stepsPerOrbit)));
+                }
+                break;
+            }
+        }
+        return step;
+    }
+
+    /**
+     * Before publishing a session, shorten transfers to fit the client.
+     * Reserve one slot for the epoch. Keep the original session-wide sampling
+     * grid, including DP853's fractional spacing across chunk boundaries.
+     */
+    public void limitChunkSamples(int maxSamples) {
+        if (hasEmittedInitialFrame) throw new IllegalStateException("Session already started");
+        if (!validChunkLimit(maxSamples)) throw new IllegalArgumentException("Invalid chunk limit");
+        int intervals = maxSamples - 1;
+        int steps = isAdaptiveIntegrator
+                ? intervals * NOMINAL_STEPS / (targetSnapshotsPerChunk - 1)
+                : intervals * keyframesPerKept;
+        stepsPerChunk = Math.min(NOMINAL_STEPS, steps);
+    }
+
     private void update() {
-        double deltaTimeSeconds = convertTimeStep(timeStepUnit);
+        double deltaTimeSeconds = effectiveStepSeconds;
         stepStartDate = simCurrentDate;
         simCurrentDate = simCurrentDate.shiftedBy(deltaTimeSeconds);
 
@@ -332,7 +384,7 @@ public class Simulation {
             }
 
             int currentTimeStep = 0;
-            while (currentTimeStep < TIMESTEPS_TO_RUN) {
+            while (currentTimeStep < stepsPerChunk) {
                 update();
                 globalStepCount++;
 
@@ -357,14 +409,15 @@ public class Simulation {
         long endTime = System.nanoTime();
         double totalTimeSeconds = (endTime - startTime) / 1_000_000_000.0;
 
-        log.info("Simulation completed for {} {} in {} seconds.", TIMESTEPS_TO_RUN, timeStepUnit, totalTimeSeconds);
+        log.info("Simulation completed for {} steps of {} s in {} seconds.",
+                stepsPerChunk, effectiveStepSeconds, totalTimeSeconds);
         log.info("Simulation ran using frame: {}", frame.getName());
 
         Dp853Telemetry telemetry = null;
         if (isAdaptiveIntegrator && acceptedSubstepCount > 0) {
             long evalsThisChunk = integrator.getEvaluationCount() - evalCountAtStart;
             double estimatedAttempts =
-                    estimateDp853Attempts(evalsThisChunk, TIMESTEPS_TO_RUN);
+                    estimateDp853Attempts(evalsThisChunk, stepsPerChunk);
             double acceptRate = estimatedAttempts > 0
                     ? Math.min(1.0, acceptedSubstepCount / estimatedAttempts)
                     : 1.0;

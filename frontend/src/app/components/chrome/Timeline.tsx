@@ -10,6 +10,9 @@ import {
   useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { RotateCcw } from "lucide-react";
+import { selectTourStep } from "@/app/store/slices/TourSlice";
+import { selectPlaybackNotice, selectTransportAction } from "./playbackControls";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -17,7 +20,6 @@ import {
   selectCameraPreset,
   selectCurrentTimeStepIndex,
   selectCurrentTimeStepIsoString,
-  selectIsPaused,
   selectShowAxes,
   selectShowGrid,
   selectShowOrbitPaths,
@@ -67,7 +69,6 @@ import { ScrubberMarkers } from "@/app/components/chrome/ScrubberMarkers";
 export function Timeline() {
   return (
     <div
-      data-tour="timeline"
       className="glass pointer-events-auto absolute right-6 bottom-[18px] left-6 flex items-center gap-[18px] px-[18px] py-[14px]"
       style={{ borderRadius: 14 }}
     >
@@ -89,10 +90,16 @@ function Hairline() {
 
 function Transport() {
   const dispatch = useDispatch();
-  const isPaused = useSelector(selectIsPaused);
+  const action = useSelector(selectTransportAction);
+  const notice = useSelector(selectPlaybackNotice);
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="relative flex items-center gap-1.5">
+      {notice && (
+        <span role="status" className="glass absolute left-0 bottom-[calc(100%+30px)] rounded-lg px-3 py-2 text-xs whitespace-nowrap text-hi">
+          {notice}
+        </span>
+      )}
       <TransportButton
         onClick={() => dispatch(setSpeedMultiplier("decrease"))}
         ariaLabel="Decrease speed"
@@ -105,9 +112,11 @@ function Transport() {
       <TransportButton
         primary
         onClick={() => dispatch(togglePause())}
-        ariaLabel={isPaused ? "Play" : "Pause"}
+        ariaLabel={action}
       >
-        {isPaused ? (
+        {action === "Replay" ? (
+          <RotateCcw size={18} aria-hidden />
+        ) : action !== "Pause" ? (
           <svg width="14" height="14" viewBox="0 0 18 18" fill="currentColor">
             <path d="M5 3l10 6-10 6V3z" />
           </svg>
@@ -147,6 +156,7 @@ function TransportButton({
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
+      title={ariaLabel}
       className={[
         "grid h-9 w-9 place-items-center rounded-[10px] transition-colors",
         primary
@@ -255,12 +265,12 @@ function Scrubber() {
     seek(e.clientX);
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.buttons & 1) seek(e.clientX);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e.clientX);
   };
 
   return (
     <div className="flex-1 px-2">
-      <div className="mb-1.5 flex justify-between">
+      <div className="mb-3 flex justify-between">
         <span className="eyebrow inline-flex items-center gap-1">
           TIMELINE · {total} STEPS
           <InfoTooltip label="What is the timeline?">
@@ -276,6 +286,8 @@ function Scrubber() {
       </div>
       <div
         ref={trackRef}
+        data-testid="desktop-scrubber"
+        data-tour="scrubber"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         className="relative h-8 cursor-pointer touch-none select-none"
@@ -329,6 +341,7 @@ function ViewToggles() {
   const scale = useSelector(selectSimulationScale);
   const cameraPreset = useSelector(selectCameraPreset);
   const drift = useSelector(selectOverlayEnabled);
+  const tourStep = useSelector(selectTourStep);
   // Only meaningful while the overlay is on; flips rarely (per fetch), so a
   // plain subscription is fine here (chip row is prep, not the render loop).
   const driftBusy = useSelector(selectGroundTruthFetchInFlight);
@@ -390,10 +403,11 @@ function ViewToggles() {
       <ToggleChip
         icon={VIEW_TOGGLE_ICONS.drift}
         label="Drift"
+        tourTarget="drift"
         on={drift}
         busy={drift && driftBusy}
         onClick={() => dispatch(setOverlayEnabled(!drift))}
-        tooltip={DRIFT_CHIP_TOOLTIP}
+        tooltip={tourStep === "drift" ? undefined : DRIFT_CHIP_TOOLTIP}
       />
       <ToggleChip
         icon={VIEW_TOGGLE_ICONS.scale}
@@ -419,6 +433,7 @@ function ViewToggles() {
 const noopSubscribe = () => () => {};
 
 function ToggleChip({
+  tourTarget,
   icon,
   label,
   on,
@@ -427,6 +442,7 @@ function ToggleChip({
   onClick,
   tooltip,
 }: {
+  tourTarget?: string;
   icon: React.ReactNode;
   label: string;
   on?: boolean;
@@ -486,6 +502,7 @@ function ToggleChip({
     <>
       <button
         ref={buttonRef}
+        data-tour={tourTarget}
         type="button"
         onClick={onClick}
         aria-pressed={hasValue ? undefined : Boolean(on)}

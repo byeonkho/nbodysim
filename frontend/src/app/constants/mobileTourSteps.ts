@@ -24,8 +24,8 @@ export interface MobileTourStep {
   // to a circle when omitted.
   spotlightRadius?: number;
   // Card position when there is no anchored target. "center" floats it mid-
-  // screen; "bottom" docks it above the collapsed control sheet.
-  placement: "center" | "bottom";
+  // screen; "below-rail" keeps it above the expanding controls.
+  placement: "center" | "below-rail";
   // Background when there is no target: a light scrim (scene stays visible) or
   // none (fully clear, for the gesture steps). Ignored when target is set, the
   // spotlight provides its own dim then.
@@ -49,7 +49,7 @@ export const MOBILE_TOUR_STEPS: readonly MobileTourStep[] = [
     id: "inspect",
     target: MOBILE_INSPECT_TOUR_TARGET,
     spotlightRadius: 18,
-    placement: "bottom",
+    placement: "below-rail",
     dim: "none",
     eyebrow: "Tip",
     copy:
@@ -59,10 +59,10 @@ export const MOBILE_TOUR_STEPS: readonly MobileTourStep[] = [
   {
     id: "gestures",
     target: null,
-    placement: "bottom",
+    placement: "below-rail",
     dim: "none",
     eyebrow: "Move around",
-    copy: "Pinch to zoom in and out. Drag to swing the camera around.",
+    copy: "Pinch to zoom. Drag to rotate.",
   },
   {
     id: "build",

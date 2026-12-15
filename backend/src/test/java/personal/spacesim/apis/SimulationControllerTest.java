@@ -153,7 +153,48 @@ class SimulationControllerTest {
                 .andExpect(jsonPath("$.celestialBodyPropertiesList[0].radius").isNumber())
                 .andExpect(jsonPath("$.celestialBodyPropertiesList[0].position").doesNotExist())
                 .andExpect(jsonPath("$.celestialBodyPropertiesList[0].velocity").doesNotExist())
+                .andExpect(jsonPath("$.celestialBodyPropertiesList[1].orbitalMu").isNumber())
+                .andExpect(jsonPath("$.simulationMetaData.effectiveStepSeconds").value(86400.0))
                 .andExpect(jsonPath("$.simulationMetaData.sessionID").isString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rk4", "dp853"})
+    void limitedChunksPreserveTheEpochAndSampleSpacingAcrossSeams(String integrator) throws Exception {
+        String body = """
+                {"celestialBodyNames":["Sun","Earth"],"date":"2024-06-05T00:00:00.000",
+                 "frame":"ICRF","integrator":"%s","timeStepUnit":"Hours",
+                 "fidelityBucket":"medHigh","maxChunkSamples":3243}
+                """.formatted(integrator);
+        var response = mockMvc.perform(post("/api/simulation/initialize")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        String id = JsonPath.read(response.getContentAsString(), "$.simulationMetaData.sessionID");
+        try {
+            var simulation = service.getSimulation(id);
+            var epoch = new AbsoluteDate("2024-06-05T00:00:00.000", TimeScalesFactory.getUTC());
+            double gap = integrator.equals("rk4") ? 7200.0 : 36_000_000.0 / 9999;
+            int index = 0;
+            for (int chunk = 0; chunk < 4; chunk++) {
+                var samples = simulation.run().snapshots();
+                assertTrue(samples.size() >= 3241 && samples.size() <= 3243);
+                for (var date : samples.keySet()) {
+                    assertEquals(index++ * gap, date.durationFrom(epoch), 1e-6);
+                }
+            }
+        } finally {
+            service.removeSimulation(id);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {-1, 0, 1, 99, 10002})
+    void invalidChunkLimitIsRejected(int limit) throws Exception {
+        String body = initializeBody("2024-06-05T00:00:00.000", "")
+                .replace("}", ",\"maxChunkSamples\":" + limit + "}");
+        mockMvc.perform(post("/api/simulation/initialize")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
     }
 
     private static String initializeBody(String date, String prior) {
