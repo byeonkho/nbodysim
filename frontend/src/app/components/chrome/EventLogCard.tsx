@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, type KeyboardEvent } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   type EventFilter,
@@ -98,7 +99,7 @@ export function EventLogCard() {
                 </span>
               </div>
             ) : (
-              events.map((e) => <EventRow key={e.id} event={e} />)
+              <EventRows events={events} />
             )}
           </div>
           <div className="text-subdim shrink-0 border-t border-white/[0.06] px-4 py-2 font-mono text-[10px]">
@@ -110,15 +111,61 @@ export function EventLogCard() {
   );
 }
 
-function EventRow({ event }: { event: LogEvent }) {
-  const dispatch = useDispatch();
+function moveBetweenEvents(event: KeyboardEvent<HTMLDivElement>) {
+  const { key, target, currentTarget } = event;
+  if (!(target instanceof HTMLButtonElement)) return;
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return;
+  event.preventDefault();
+  const rows = Array.from(currentTarget.querySelectorAll("button"));
+  const index = rows.indexOf(target);
+  if (key === "Home") rows[0]?.focus();
+  else if (key === "End") rows.at(-1)?.focus();
+  else rows[index + (key === "ArrowDown" ? 1 : -1)]?.focus();
+}
+
+function EventRows({ events }: { events: LogEvent[] }) {
   const bufferStart = useSelector(selectBufferStartTimestep);
   const total = useSelector(selectTotalTimeSteps);
+  const [focusedId, setFocusedId] = useState<number | null>(null);
+
+  // Keep a single tab stop as rows arrive, are filtered, or leave the buffer.
+  const canSeek = (event: LogEvent) =>
+    eventSeekLocalIndex(event, bufferStart, total) !== null;
+  const tabStop =
+    events.find((event) => event.id === focusedId && canSeek(event)) ??
+    events.find(canSeek);
+
+  return (
+    <div role="group" aria-label="Event history" onKeyDown={moveBetweenEvents}>
+      {events.map((event) => (
+        <EventRow
+          key={event.id}
+          event={event}
+          seekLocalIndex={eventSeekLocalIndex(event, bufferStart, total)}
+          tabStop={event === tabStop}
+          onFocus={setFocusedId}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EventRow({
+  event,
+  seekLocalIndex,
+  tabStop,
+  onFocus,
+}: {
+  event: LogEvent;
+  seekLocalIndex: number | null;
+  tabStop: boolean;
+  onFocus: (id: number) => void;
+}) {
+  const dispatch = useDispatch();
   const time = formatHms(event.ts);
   const dotClass = severityDotClass(event.severity);
   const messageDimmed = event.severity === "info";
 
-  const seekLocalIndex = eventSeekLocalIndex(event, bufferStart, total);
   const seekable = seekLocalIndex !== null;
 
   const Row = seekable ? "button" : "div";
@@ -134,6 +181,8 @@ function EventRow({ event }: { event: LogEvent }) {
         .filter(Boolean)
         .join(" ")}
       type={seekable ? "button" : undefined}
+      tabIndex={seekable ? (tabStop ? 0 : -1) : undefined}
+      onFocus={seekable ? () => onFocus(event.id) : undefined}
       onClick={
         seekable
           ? () => dispatch(setCurrentTimeStepIndex(seekLocalIndex))

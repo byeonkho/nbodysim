@@ -87,12 +87,32 @@ journey(
     expect(await rows.allTextContents()).toEqual(logged);
     const position = () => page.evaluate(() => window.__playback!()!.index);
     const before = await position();
-    await rows.last().focus();
+    await expect(
+      page
+        .getByRole("group", { name: "Event history" })
+        .locator('button[tabindex="0"]'),
+    ).toHaveCount(1);
+    await page.getByRole("button", { name: "USR", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("button", { name: "Decrease speed" }),
+    ).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press("End");
     await expect(rows.last()).toBeFocused();
     await page.keyboard.press("Enter");
     await expect.poll(position).toBeLessThan(before);
     const earlier = await position();
-    await rows.first().press("Space");
+    await page.keyboard.press("Home");
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press("Space");
     await expect.poll(position).toBeGreaterThan(earlier);
     await expect(page.getByText(/view all|last 60m/i)).toHaveCount(0);
     await expect(page.getByText(/Keeps up to 200 entries/)).toBeVisible();

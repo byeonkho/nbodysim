@@ -10,7 +10,8 @@ import { INTEGRATOR_DEFAULT_BUCKETS } from "@/app/constants/PlaybackQuality";
 import { CLIP_PRESETS, DEFAULT_CLIP_ID } from "@/app/constants/ClipPresets";
 import type { BodyKey } from "@/app/constants/BodyVisuals";
 
-const DEFAULT_BUCKET = INTEGRATOR_DEFAULT_BUCKETS[PRESET_INTEGRATOR] ?? "medLow";
+const DEFAULT_BUCKET =
+  INTEGRATOR_DEFAULT_BUCKETS[PRESET_INTEGRATOR] ?? "medLow";
 const defaultClip = CLIP_PRESETS.find((p) => p.id === DEFAULT_CLIP_ID)!;
 
 function input(overrides: Partial<Parameters<typeof matchPresetClip>[0]> = {}) {
@@ -36,7 +37,25 @@ describe("matchPresetClip", () => {
 
   it("is order-insensitive over the body selection", () => {
     const reversed = new Set<BodyKey>([...defaultClip.keys].reverse());
-    expect(matchPresetClip(input({ bodyKeys: reversed }))).toBe(DEFAULT_CLIP_ID);
+    expect(matchPresetClip(input({ bodyKeys: reversed }))).toBe(
+      DEFAULT_CLIP_ID,
+    );
+  });
+
+  it("matches the same UTC instant after the picker drops zero precision", () => {
+    for (const suffix of ["", ":00", ":00.0", ":00.00", ":00.000"]) {
+      const epoch = PRESET_EPOCH.slice(0, 16) + suffix;
+      expect(matchPresetClip(input({ epoch }))).toBe(DEFAULT_CLIP_ID);
+    }
+    for (const epoch of [
+      "2024-06-05T00:00:00.001",
+      "2024-06-05T00:01",
+      "2024-06-05",
+      "2024-06-05T00:00:00.0001",
+      "invalid",
+    ]) {
+      expect(matchPresetClip(input({ epoch }))).toBeNull();
+    }
   });
 
   it("rejects any drift from the canonical scenario", () => {

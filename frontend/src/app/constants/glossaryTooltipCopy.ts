@@ -22,7 +22,7 @@ export const INTEGRATOR_HELP =
   "The math engine that moves the bodies forward. The choices run from fast-but-drifts to slower-but-stays-accurate.";
 
 export const TIME_STEP_COPY =
-  "The largest jump in time the simulation can take. Fast moons need smaller jumps to follow their orbits, so the simulator shortens the step when needed.";
+  "The largest jump in time the simulation can take. The simulator takes smaller steps when it needs to follow a fast orbit.";
 
 export const PLAYBACK_QUALITY_COPY =
   "How many snapshots of the motion the server sends. Fewer snapshots download faster and the gaps are filled in smoothly for you. More snapshots capture every wiggle but weigh more. It does not change the physics, only how finely the motion is sampled for playback.";
@@ -65,7 +65,7 @@ export const FRAME_COMPASS_COPY =
 // ── Event log ─────────────────────────────────────────────────────────
 
 export const EVENT_LOG_COPY =
-  "A running list of notable moments. The filters let you show everything, just the things the simulation itself reports, or just the actions you have taken.";
+  "A running list of notable moments. The filters let you show everything, just the things the simulation itself reports, or just the actions you have taken. Use the up and down arrows to move between moments and press Enter or Space to jump to one.";
 
 export const NOTABLE_EVENTS_COPY =
   "Little markers on the bar mark interesting moments the simulation found, like two worlds passing close or a planet reaching the nearest point of its loop around the Sun. Click one to jump straight to that moment.";

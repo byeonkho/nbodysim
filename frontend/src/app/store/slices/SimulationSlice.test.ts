@@ -67,6 +67,22 @@ describe("SimulationSlice: initial state", () => {
 });
 
 describe("SimulationSlice: loadSimulation atomic reset", () => {
+  it("keeps a release ID across clips without resuming the old stream", () => {
+    const live = simulationReducer(init(), loadSimulation(newParams("old")));
+    const clip = loadSimulation({
+      celestialBodyPropertiesList: [{ name: "Earth" }],
+      simulationMetaData: null,
+    });
+    const replay = simulationReducer(simulationReducer(live, clip), clip);
+    expect(replay.simulationParameters.simulationMetaData).toBeNull();
+    expect(replay.pendingReleaseSessionID).toBe("old");
+    const next = simulationReducer(replay, loadSimulation(newParams("new")));
+    expect(next.pendingReleaseSessionID).toBeUndefined();
+    expect(simulationReducer(next, clip).pendingReleaseSessionID).toBe("new");
+    const expired = simulationReducer(next, expireSession());
+    expect(simulationReducer(expired, clip).pendingReleaseSessionID).toBeUndefined();
+  });
+
   it("clears chunkBuffer when a new session loads", () => {
     let state = init();
     // Seed an old session with a buffer.

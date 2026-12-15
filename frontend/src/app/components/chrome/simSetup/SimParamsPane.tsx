@@ -120,7 +120,7 @@ export function SimParamsPane({
       <PlaybackQualityPicker bucket={fidelityBucket} onChange={onFidelity} />
       <p className="text-dim mt-2.5 px-0.5 text-[11px] leading-[1.5]">
         Higher quality saves more positions for smoother playback.
-        Fast moons can shorten the time each simulation covers.
+        Fast orbits can shorten the time each simulation covers.
       </p>
     </div>
   );

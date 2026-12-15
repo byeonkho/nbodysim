@@ -146,6 +146,8 @@ interface SimulationState {
   preferredFrame: FramePreference;
   availableFrames: DisplayFrame | "both";
   sessionExpired: boolean;
+  // For the next live launch only. A clip must never prefetch this session.
+  pendingReleaseSessionID?: string;
   activeBodyState: ActiveBodyState;
   // Body currently under the cursor in the 3D scene (hover, not click).
   // Drives the hover-expanded ghost label. Separate from activeBodyState
@@ -284,6 +286,10 @@ export const simulationSlice = createSlice({
       state.availableFrames = availableFrames(
         action.payload.celestialBodyPropertiesList,
       );
+      state.pendingReleaseSessionID = action.payload.simulationMetaData
+        ? undefined
+        : state.simulationParameters.simulationMetaData?.sessionID ??
+          state.pendingReleaseSessionID;
       state.simulationParameters = {
         ...state.simulationParameters,
         ...action.payload,

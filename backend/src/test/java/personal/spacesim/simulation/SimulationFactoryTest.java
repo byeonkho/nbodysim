@@ -76,6 +76,43 @@ class SimulationFactoryTest {
     }
 
     @Test
+    void weeklyMercuryStaysBoundAndTracksDailyAdaptiveIntegration() {
+        var epoch = new AbsoluteDate("2024-06-05T00:00:00.000",
+                org.orekit.time.TimeScalesFactory.getUTC());
+        var system = List.of("Sun", "Mercury");
+        var factory = newFactory();
+        var fixed = factory.createSimulation("fixed", system, "heliocentric", "rk4",
+                epoch, "Weeks", 10, 5000);
+        var adaptive = factory.createSimulation("adaptive", system, "heliocentric", "dp853",
+                epoch, "Weeks", 20, 3000);
+        assertTrue(fixed.getEffectiveStepSeconds() < 86400);
+        assertTrue(adaptive.getEffectiveStepSeconds() < 3 * 86400);
+        var reference = factory.createSimulation("reference", system, "heliocentric", "dp853",
+                epoch, "Days", 2, 10001);
+        var daily = new java.util.ArrayList<>(reference.run().snapshots().values());
+        var samples = fixed.run().snapshots();
+        boolean crossedTarget = false;
+        for (var sample : samples.entrySet()) {
+            var frame = sample.getValue();
+            var actual = frame.get(1).position().subtract(frame.get(0).position());
+            assertTrue(actual.getNorm() > 45e9 && actual.getNorm() < 71e9);
+            double days = sample.getKey().durationFrom(epoch) / 86400;
+            if (days >= 2800 && !crossedTarget) {
+                // Compare the first saved position on or after 4 February 2032.
+                int day = (int) days;
+                var a = daily.get(day);
+                var b = daily.get(day + 1);
+                double fraction = days - day;
+                var expected = new Vector3D(1 - fraction, a.get(1).position().subtract(a.get(0).position()),
+                        fraction, b.get(1).position().subtract(b.get(0).position()));
+                assertTrue(actual.distance(expected) < 100_000_000, "position mismatch at " + days);
+                crossedTarget = true;
+            }
+        }
+        assertTrue(crossedTarget);
+    }
+
+    @Test
     void fastMoonOrbitSurvivesTwoChunksAndMatchesAdaptiveIntegration() {
         AbsoluteDate epoch = new AbsoluteDate("2024-06-05T00:00:00.000",
                 org.orekit.time.TimeScalesFactory.getUTC());

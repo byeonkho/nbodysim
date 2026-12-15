@@ -267,7 +267,7 @@ public class Simulation {
     /**
      * Resolve each pair once, after planetary systems are split. Relative
      * acceleration includes the child's pull on the parent only for massive
-     * children. Use the circular period at the initial moon distance as a
+     * children. Use the circular period at the initial pair distance as a
      * local timescale, independent of the playback quality setting.
      *
      * Fixed steps target 160 steps per orbit, leaving about eight samples
@@ -286,7 +286,7 @@ public class Simulation {
                 if (i == j || !parent.getName().equalsIgnoreCase(child.getOrbitingBody())) continue;
                 double pairMu = parent.getMu() + (i < massiveCount ? child.getMu() : 0);
                 child.setOrbitalMu(pairMu);
-                if (j != sunIndex && pairMu > 0) {
+                if (pairMu > 0) {
                     double r = child.getPosition().distance(parent.getPosition());
                     double period = 2 * Math.PI * Math.sqrt(r * r * r / pairMu);
                     step = Math.min(step, Math.max(1, Math.floor(period / stepsPerOrbit)));

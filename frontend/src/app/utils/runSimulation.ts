@@ -43,9 +43,10 @@ export async function runSimulation(
   // Capture the session this run replaces BEFORE initialize wipes it, so the
   // backend can release it immediately instead of orphaning it for the full
   // idle timeout. Undefined (first run) is omitted from the body, a no-op.
+  const { simulation } = store.getState();
   const previousSessionID =
-    store.getState().simulation.simulationParameters?.simulationMetaData
-      ?.sessionID;
+    simulation.simulationParameters.simulationMetaData?.sessionID ??
+    simulation.pendingReleaseSessionID;
 
   const pending = initializeCelestialBodies(
     dispatch,

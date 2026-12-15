@@ -12,7 +12,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 6 | High | Cross-feature regression and consistency | Verified locally |
 | 7 | High | Reference reliability and interaction edge cases | Verified locally |
 | 8 | High | Interface resilience and consistency | Verified locally |
-| 9 | Critical | Simulation integrity and configuration continuity | In progress |
+| 9 | Critical | Simulation integrity and configuration continuity | Verified locally |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -200,3 +200,13 @@ The review at `daa107c` reproduced five issues.
 5. A full history put 200 buttons in the tab order. Keep one tab stop for seekable rows and use arrow keys to move between them.
 
 **Acceptance.** Compare Mercury with adaptive integration and check the original date. Verify session release, offline preset matching, cancellation and resizing in the browser. Check keyboard navigation and seeking through dense history. Rerun backend, frontend and browser checks.
+
+### Phase 9 results
+
+- The [step limit](../backend/src/main/java/personal/spacesim/simulation/Simulation.java) now applies to Sun-centered orbits too. The [Mercury regression](../backend/src/test/java/personal/spacesim/simulation/SimulationFactoryTest.java) checks that Mercury stays bound through the first chunk and compares its position near day 2,800 with daily adaptive integration. The hourly presets keep their existing steps.
+- In the original two-body case, choosing Weeks with RK4 yielded an effective step of 37,291 seconds. At 00:00 UTC on 4 February 2032, cubic Hermite interpolation of the decoded live samples gave 0.411743 AU. Hourly RK4 and daily DP853 both gave 0.411749 AU. The weekly setting's position differed from DP853 by about 5,500 km. These are comparisons within the model. The smaller step reduces the simulated interval per chunk and does not prevent long-term drift or guarantee accuracy during later close encounters.
+- The [configuration checks](../frontend/e2e/journeys/configuration-continuity.spec.ts) verify that restoring the preset date keeps Gas giants + moons offline in Chromium and WebKit. In Chromium, cancelling edits and switching from 1280 to 1279 pixels kept all 23 bodies on resubmission. A separate WebKit check restored a two-body run with a custom time, barycentric frame, DP853, daily steps and High quality after cancelling changes. Both builders use the same draft logic. Reset to defaults restores the entire draft, including playback quality.
+- A live run followed by a preset and another live run now releases the original session on the second live launch. A request for the old chunk returned HTTP 410. The server still uses idle eviction if the visitor stays on the preset or closes the page.
+- The [keyboard check](../frontend/e2e/journeys/notable-events.spec.ts) covers 200 seekable rows. Tab moves from the history to playback speed, Shift+Tab returns to the same row, Up and Down move one row, Home and End reach the limits, and Enter and Space seek.
+
+Local verification passed backend compilation, 240 backend tests, the production frontend build, lint, TypeScript, 501 frontend tests and all 64 applicable Chromium and WebKit journeys. The preset generator and 32 viewport combinations were skipped by design. Screenshots confirmed the restored builder and the focused log row. Physical phone interaction remains unverified.
