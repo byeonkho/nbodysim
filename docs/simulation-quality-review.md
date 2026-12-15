@@ -10,6 +10,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 4 | High | Scene and mobile legibility | Verified locally, physical phone pending |
 | 5 | Medium | Guided exploration | Verified locally |
 | 6 | High | Cross-feature regression and consistency | Verified locally |
+| 7 | High | Reference reliability and interaction edge cases | In progress |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -140,3 +141,16 @@ The combined review of phases 1–5 at `2bd61c1` found seven issues in existing 
 - The [event scanner](../frontend/src/app/utils/notableEventStreamScanner.ts) reports each solar minimum once, including [across chunk boundaries](../frontend/src/app/utils/notableEventStreamScanner.test.ts). Rescanning all bundled clips found zero matching perihelion and closest-approach duplicates. Default fell from 272 to 242 events and NEOs from 120 to 100. Inner system has 10, Gas giants + moons has 400 and Full system has 112.
 
 Local verification passed the production build, lint, TypeScript, 488 frontend tests and all 47 applicable Chromium and WebKit journeys with two workers. The suite skipped 21 viewport combinations by design. Screenshots confirmed that the picker is unobstructed, the mobile inspector clears the dock and the Build button stays highlighted in portrait and short landscape. Physical phone gestures and real cutout clearance remain unverified.
+
+## Phase 7. Reference reliability and interaction edge cases
+
+The review at `fabf82e` found six remaining issues.
+
+1. Bound Drift requests to the bundled reference dates. A valid saved position must remain comparable even if the requested future window extends beyond January 2150. Explain when the selected moment itself is out of range.
+2. Respect Retry-After, back off on temporary failures and stop automatically repeating permanent failures. A paused 16× run sent seven requests in four seconds after a 60-second rate limit.
+3. Keep the position difference but omit the angle when either position is at the origin.
+4. Keep mobile labels clear of the expanded controls and the floating Build button.
+5. Preserve progress when a new preset removes the current tour lesson. Switching to Gas giants + moons during the frame lesson previously restarted Welcome.
+6. Leave the center of the scene available for gestures during the mobile landscape lesson.
+
+**Acceptance.** Check exact samples at both ends of the reference range, failure recovery, forward and reverse playback, and zero-length directions. Repeat the preset change and verify mobile control clearance and canvas hit testing in portrait and landscape.
