@@ -32,7 +32,6 @@ export function FrameCompass() {
 
   return (
     <div
-      data-tour="frame-compass"
       className="pointer-events-auto absolute top-[148px] left-6 w-24"
     >
       <span className="absolute top-1.5 right-1.5 z-10">
@@ -44,6 +43,7 @@ export function FrameCompass() {
       </span>
       <button
         type="button"
+        data-tour="frame-compass"
         disabled={!canCycle}
         onClick={onClick}
         className="glass block w-full px-3 py-2.5 text-center transition-colors enabled:hover:bg-white/[0.04] disabled:cursor-default"

@@ -8,7 +8,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 2 | Critical | Event processing and playback continuity | Verified locally |
 | 3 | High | Playback controls, frames and accuracy language | Verified locally |
 | 4 | High | Scene and mobile legibility | Verified locally, physical phone pending |
-| 5 | Medium | Guided exploration | Planned |
+| 5 | Medium | Guided exploration | Verified locally |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -107,3 +107,12 @@ Local verification passed 478 frontend tests, the production build, lint, TypeSc
 Desktop autorun can skip the introduction and setup. Guide visitors from exploring the solar system to selecting Earth, changing the display frame, comparing against reference positions and running their own configuration.
 
 **Acceptance.** Verify first visit, skip, replay and return visits. Confirm autorun cannot skip essential guidance and that every spotlight points to a usable control.
+
+### Phase 5 results
+
+- The desktop tour stays on Welcome as the default clip loads. Visitors who start early can wait on the timeline step or go straight to setup. Skipping or finishing suppresses the introduction on return visits. The question mark replays the tour without restarting the simulation.
+- The [desktop checks](../frontend/e2e/journeys/guided-exploration.spec.ts) measure each spotlight against its control and check that the control receives input. They follow Earth, switch to the Earth-centred view, compare positions and start a custom run. Cancelling setup returns to the last step. With Gas giants + moons, replay follows Jupiter and skips the unavailable frame switch.
+- The Drift step leaves comparison optional. When enabled, it brings the snapshot difference into view. The backend supplies reference positions from the bundled JPL DE-440 data. The checks confirm that leaving Drift off keeps the preset tour offline.
+- The [mobile check](../frontend/e2e/journeys/mobile-build-step-tap.spec.ts) opens and closes Earth’s details, verifies that the canvas can receive input during the gesture lesson and taps the highlighted Build button.
+
+Local verification passed 480 frontend tests, the production build, lint, TypeScript and all 43 applicable browser journeys. The suite skipped 19 viewport combinations by design. Mobile verification used headless WebKit.

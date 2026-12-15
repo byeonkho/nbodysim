@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { currentLaunchEpoch, isCurrentLaunch } from "@/app/store/launchEpoch";
 import * as Dialog from "@radix-ui/react-dialog";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { finishTour, selectTourStep } from "@/app/store/slices/TourSlice";
 import type { AppDispatch } from "@/app/store/Store";
 import { BODY_DISPLAY, type BodyKey } from "@/app/constants/BodyVisuals";
 import { DEFAULT_SELECTED } from "@/app/constants/BodyCatalog";
@@ -89,6 +90,12 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
   const invalidDraft = enabled === 0 || !isSupportedEpoch(epoch);
   const busy = submitMsg !== null;
 
+  const tourStep = useSelector(selectTourStep);
+  const onLaunched = () => {
+    if (tourStep === "setup") dispatch(finishTour());
+    onOpenChange(false);
+  };
+
   const handleSubmit = async () => {
     if (invalidDraft || busy) return;
     const celestialBodyNames = Array.from(selectedBodies).map(
@@ -123,7 +130,7 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
       }
       if (played) {
         setSubmitMsg(null);
-        onOpenChange(false);
+        onLaunched();
         return;
       }
       // Fall through to the live path WITHOUT clearing the message: the live
@@ -146,7 +153,7 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
           setSubmitMsg("Waking up the simulator, this can take a few seconds…"),
       });
       if (!ok) return;
-      onOpenChange(false);
+      onLaunched();
     } finally {
       setSubmitMsg(null);
     }

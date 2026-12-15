@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
-import { selectHasReceivedFirstChunk } from "@/app/store/slices/SimulationSlice";
+import { selectHasReceivedFirstChunk, selectIsBodyActive } from "@/app/store/slices/SimulationSlice";
 import { useTourTarget } from "@/app/components/interface/tour/useTourTarget";
 import {
   MOBILE_TOUR_STEPS,
@@ -40,11 +40,14 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
 
   // Derived, not an effect: true when the scene goes live (first chunk buffered)
   // on a first visit, false once finished or skipped.
-  const active = !seen && hasFirstChunk && !finished;
+  // A visitor can follow the inspect prompt and open the body sheet. Resume
+  // at the same step once the sheet closes and its controls are back.
+  const inspecting = useSelector(selectIsBodyActive);
+  const active = !seen && hasFirstChunk && !finished && !inspecting;
 
   const step = active ? MOBILE_TOUR_STEPS[stepIndex] : null;
 
-  // Resolve the build button's rect only on its step (null otherwise).
+  // Only measure visible controls.
   const rect = useTourTarget(step?.target ?? null);
 
   // Move focus into the card when a step appears (a11y). No setState here, so
@@ -73,7 +76,7 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
     if (finished) window.localStorage.setItem(MOBILE_TOUR_SEEN_KEY, "1");
   }, [finished]);
 
-  if (!active || !step || typeof document === "undefined") return null;
+  if (!active || !step || buildSheetOpen || typeof document === "undefined") return null;
 
   const isLast = stepIndex === MOBILE_TOUR_STEPS.length - 1;
 
@@ -128,30 +131,18 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
     cardWrap = { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
   }
 
-  // The spotlight provides its own dim; otherwise a light scrim, or a fully
-  // transparent (but pointer-capturing) layer for the gesture steps.
-  const backdrop = spotlight
-    ? "transparent"
-    : step.dim === "light"
-      ? SCRIM
-      : "transparent";
+  // Allow both the spotlighted controls and the gesture lesson to receive input.
+  const modal = step.dim === "light" && !spotlight;
 
   return createPortal(
-    // The z-[60] wrapper is full-screen, so it must be pointer-transparent or
-    // it swallows taps meant for a spotlit element (the build FAB) even when the
-    // capturer below is pointer-none. Blocking is delegated to the capturer; the
-    // card opts its buttons back into pointer events.
     <div className="fixed inset-0 z-[60]" style={{ pointerEvents: "none" }}>
-      {/* Full-screen capturer: makes the tour modal (blocks scene taps). The
-          scene keeps animating behind it, which is the "celebrate" beat.
-          On spotlighted steps the capturer is pointer-none so taps pass
-          through to the spotlit element (e.g. the build FAB). */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0"
-        style={{ background: backdrop, pointerEvents: spotlight ? "none" : "auto" }}
-      />
-      {/* Build-step spotlight: dims everything but the button and rings it. */}
+      {modal && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-auto fixed inset-0"
+          style={{ background: SCRIM }}
+        />
+      )}
       {spotlight && (
         <div
           aria-hidden="true"

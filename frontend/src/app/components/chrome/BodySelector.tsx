@@ -80,7 +80,6 @@ export function BodySelector() {
 
   return (
     <div
-      data-tour="body-selector"
       className="glass pointer-events-auto absolute top-[74px] left-1/2 flex -translate-x-1/2 items-center gap-0.5 p-1.5"
       style={{ borderRadius: 9999 }}
     >
@@ -145,7 +144,13 @@ function BodyPill({
   ].join(" ");
 
   return (
-    <button type="button" onClick={onClick} className={cls}>
+    <button
+      type="button"
+      data-tour={`body-${bodyKey}`}
+      aria-pressed={active}
+      onClick={onClick}
+      className={cls}
+    >
       <BodySphere body={bodyKey} size={13} glow={active} />
       <span
         className={

@@ -77,7 +77,7 @@ export function SnapshotDifference({ body }: { body: string }) {
   }, [store, body, supported, empty]);
 
   return (
-    <section className="mt-3 border-t border-dashed border-white/[0.09] pt-2.5">
+    <section data-tour="difference" className="mt-3 border-t border-dashed border-white/[0.09] pt-2.5">
       <div className="inline-flex items-center gap-1 text-[10px] uppercase tracking-widest text-dim">
         Snapshot difference
         <InfoTooltip label="What is snapshot difference?">

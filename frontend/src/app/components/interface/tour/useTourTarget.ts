@@ -13,9 +13,11 @@ export interface TargetRect {
 // Returns null for a centered step (target === null) or until the element is
 // found. Re-measures on window resize and on the element's own resize; retries
 // across a handful of animation frames so a target that mounts a beat after the
-// step activates (the info card after an auto-select) is still picked up.
+// step activates is still picked up. A measurement belongs to one target only.
 export function useTourTarget(target: string | null): TargetRect | null {
-  const [rect, setRect] = useState<TargetRect | null>(null);
+  const [rect, setRect] = useState<(TargetRect & { target: string }) | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!target) {
@@ -33,9 +35,14 @@ export function useTourTarget(target: string | null): TargetRect | null {
     let el: HTMLElement | null = null;
 
     const measure = () => {
-      if (!el) return;
+      if (!el || !target) return;
       const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || el.matches(":disabled")) {
+        setRect(null);
+        return;
+      }
       setRect({
+        target,
         left: r.left,
         top: r.top,
         width: r.width,
@@ -68,5 +75,5 @@ export function useTourTarget(target: string | null): TargetRect | null {
     };
   }, [target]);
 
-  return rect;
+  return rect?.target === target ? rect : null;
 }

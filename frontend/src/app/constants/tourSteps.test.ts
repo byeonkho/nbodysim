@@ -1,15 +1,61 @@
 import { describe, expect, it } from "vitest";
 import { MOBILE_TOUR_STEPS } from "./mobileTourSteps";
-import { PHASE1_STEPS } from "./tourSteps";
+import { buildTour } from "./tourSteps";
 
 describe("tour welcome copy", () => {
   it("distinguishes instant presets from custom simulations", () => {
-    const welcome = PHASE1_STEPS.find((step) => step.id === "welcome");
+    const [welcome] = buildTour([], false).steps;
 
     expect(welcome?.copy).toContain("ready-made solar system");
     expect(welcome?.copy).toContain("build your own");
     expect(welcome?.copy).toContain("calculate");
     expect(welcome?.copy).not.toMatch(/computed live|pre-baked/i);
+  });
+});
+
+describe("desktop tour targets", () => {
+  it("prefers Earth over other visible planets and keeps setup last", () => {
+    const tour = buildTour(
+      [{ name: "Mercury" }, { name: "EARTH" }, { name: "Sun" }],
+      true,
+    );
+    expect(tour.planet).toBe("Earth");
+    expect(tour.steps.map((s) => s.target)).toEqual([
+      null,
+      "scrubber",
+      "body-EARTH",
+      "frame-compass",
+      "drift",
+      "sim-setup",
+    ]);
+  });
+
+  it("can compare a visible planet without switching frames", () => {
+    const tour = buildTour(
+      [{ name: "SUN" }, { name: "jupiter" }, { name: "IO" }],
+      false,
+    );
+    expect(tour.planet).toBe("Jupiter");
+    expect(tour.steps.map((s) => s.id)).toEqual([
+      "welcome",
+      "timeline",
+      "body",
+      "drift",
+      "setup",
+    ]);
+  });
+
+  it("omits inaccessible menus and unavailable comparisons", () => {
+    const tour = buildTour(
+      [{ name: "Sun" }, { name: "Moon" }, { name: "Pluto" }, {}],
+      false,
+    );
+    expect(tour.planet).toBeNull();
+    expect(tour.steps.map((s) => s.id)).toEqual([
+      "welcome",
+      "timeline",
+      "setup",
+    ]);
   });
 });
 

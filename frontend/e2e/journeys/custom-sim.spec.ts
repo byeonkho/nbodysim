@@ -12,19 +12,7 @@ journey(
     await j.waitForCanvas();
 
     // Dismiss the first-load intro tour so it does not intercept the builder.
-    // The tour may still be on the welcome step ("I'll explore solo") or, if
-    // the autorun clip has already started and advanced it to phase2, the
-    // overlay will show "Skip" instead. Both buttons call skipTour(). We scope
-    // to the tour dialog and click whichever dismiss control is present.
-    const tourDialog = j.page.getByRole("dialog", { name: /intro tour/i });
-    await tourDialog.waitFor({ state: "visible" });
-    const exploreBtn = tourDialog.getByRole("button", { name: /explore solo/i });
-    const skipBtn = tourDialog.getByRole("button", { name: "Skip" });
-    if (await exploreBtn.isVisible()) {
-      await exploreBtn.click();
-    } else {
-      await skipBtn.click();
-    }
+    await j.page.getByRole("button", { name: /explore solo/i }).click();
 
     await j.click('[data-testid="open-sim-setup"]');
     await j.waitFor('[data-testid="run-sim"]');

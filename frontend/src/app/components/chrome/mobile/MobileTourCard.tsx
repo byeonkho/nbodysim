@@ -33,9 +33,9 @@ export const MobileTourCard = forwardRef<HTMLDivElement, MobileTourCardProps>(
         aria-label="Intro tour"
         tabIndex={-1}
         className="glass w-[min(360px,88vw)] p-4"
-        style={{ pointerEvents: "auto" }}
+        style={{ pointerEvents: "auto", background: "rgba(20, 22, 32, 0.96)" }}
       >
-        <div className="eyebrow mb-1.5">{eyebrow}</div>
+        <div className="eyebrow mb-1.5 text-accent">{eyebrow}</div>
         <p className="text-hi text-sm leading-[1.55]">{copy}</p>
 
         <div className="mt-4 flex items-center justify-between">
@@ -56,7 +56,7 @@ export const MobileTourCard = forwardRef<HTMLDivElement, MobileTourCardProps>(
             <button
               type="button"
               onClick={onSkip}
-              className="text-dim hover:text-hi px-1 text-xs transition-colors"
+              className="text-[#b1b4be] hover:text-hi px-1 py-2 text-xs transition-colors"
             >
               Skip
             </button>
@@ -72,7 +72,7 @@ export const MobileTourCard = forwardRef<HTMLDivElement, MobileTourCardProps>(
             <button
               type="button"
               onClick={onNext}
-              className="rounded-md px-3.5 py-2 text-xs font-medium text-white"
+              className="rounded-md px-3.5 py-2 text-xs font-semibold text-[#16182a]"
               style={{ background: accent }}
             >
               {isLast ? "Done" : "Next"}

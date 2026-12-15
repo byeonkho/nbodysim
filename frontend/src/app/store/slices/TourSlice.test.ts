@@ -1,17 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import reducer, {
   startTour,
-  nextStep,
-  prevStep,
-  enterAwaitingRun,
-  resumePhase2,
-  skipTour,
+  showStep,
   finishTour,
   readTourSeen,
-  type TourState,
 } from "./TourSlice";
-
-const initial = { status: "idle" as const, stepIndex: 0 };
+import { loadSimulation, appendChunkToBuffer } from "./SimulationSlice";
 
 describe("TourSlice", () => {
   // The repo runs Vitest in the "node" environment (no jsdom), so stub a
@@ -20,7 +14,7 @@ describe("TourSlice", () => {
     const m = new Map<string, string>();
     vi.stubGlobal("window", {
       localStorage: {
-        getItem: (k: string) => (m.has(k) ? m.get(k) ?? null : null),
+        getItem: (k: string) => (m.has(k) ? (m.get(k) ?? null) : null),
         setItem: (k: string, v: string) => void m.set(k, String(v)),
         removeItem: (k: string) => void m.delete(k),
         clear: () => m.clear(),
@@ -29,52 +23,63 @@ describe("TourSlice", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("starts in phase1 at step 0", () => {
-    const s = reducer(initial, startTour(undefined));
-    expect(s).toEqual({ status: "phase1", stepIndex: 0 });
-  });
-
-  it("startTour({atPhase2}) jumps straight to phase2 step 0", () => {
-    const s = reducer(initial, startTour({ atPhase2: true }));
-    expect(s).toEqual({ status: "phase2", stepIndex: 0 });
-  });
-
-  it("nextStep clamps at the end of phase1 (2 steps)", () => {
-    let s = reducer(initial, startTour(undefined));
-    s = reducer(s, nextStep()); // welcome -> sim-setup
-    s = reducer(s, nextStep()); // clamp
-    expect(s.stepIndex).toBe(1);
-  });
-
-  it("prevStep clamps at 0", () => {
-    let s: TourState = { status: "phase2", stepIndex: 0 };
-    s = reducer(s, prevStep());
-    expect(s.stepIndex).toBe(0);
-  });
-
-  it("nextStep clamps at the end of phase2 (5 steps)", () => {
-    let s: TourState = { status: "phase2", stepIndex: 0 };
-    for (let i = 0; i < 10; i++) s = reducer(s, nextStep());
-    expect(s.stepIndex).toBe(4);
-  });
-
-  it("enterAwaitingRun then resumePhase2 lands on phase2 step 0", () => {
-    let s: TourState = { status: "phase1", stepIndex: 1 };
-    s = reducer(s, enterAwaitingRun());
-    expect(s.status).toBe("awaitingRun");
-    s = reducer(s, resumePhase2());
-    expect(s).toEqual({ status: "phase2", stepIndex: 0 });
-  });
-
-  it("skipTour and finishTour both end at done and persist seen", () => {
+  it("stays closed until started and always replays from welcome", () => {
+    expect(reducer(undefined, showStep("timeline")).step).toBeNull();
+    const active = reducer(undefined, startTour());
+    expect(active.step).toBe("welcome");
+    const next = reducer(active, showStep("timeline"));
+    expect(next.step).toBe("timeline");
+    expect(reducer(next, startTour())).toEqual(active);
     expect(readTourSeen()).toBe(false);
-    let s = reducer({ status: "phase1", stepIndex: 0 }, skipTour());
-    expect(s.status).toBe("done");
-    expect(readTourSeen()).toBe(true);
+  });
 
-    window.localStorage.clear();
-    s = reducer({ status: "phase2", stepIndex: 4 }, finishTour());
-    expect(s.status).toBe("done");
-    expect(readTourSeen()).toBe(true);
+  it.each(["welcome", "timeline", "setup"] as const)(
+    "leaves %s in place during autorun",
+    (step) => {
+      const loading = reducer(
+        { step },
+        loadSimulation({
+          celestialBodyPropertiesList: [],
+          simulationMetaData: null,
+        }),
+      );
+      const loaded = reducer(
+        loading,
+        appendChunkToBuffer({
+          bodyNames: ["Earth"],
+          bodyCount: 1,
+          timestepCount: 1,
+          positions: new Float64Array(6),
+          timestamps: new Float64Array(1),
+          mu: { Earth: 3.986e14 },
+          deltaERelative: new Float32Array(1),
+          dp853AvgStepSeconds: null,
+          dp853AcceptRate: null,
+        }),
+      );
+      expect(loading.step).toBe(step);
+      expect(loaded.step).toBe(step);
+      expect(readTourSeen()).toBe(false);
+    },
+  );
+
+  it.each(["welcome", "frame", "setup"] as const)(
+    "remembers dismissal from %s without blocking manual replay",
+    (step) => {
+      const closed = reducer({ step }, finishTour());
+      expect(closed.step).toBeNull();
+      expect(readTourSeen()).toBe(true);
+      expect(reducer(closed, startTour()).step).toBe("welcome");
+    },
+  );
+
+  it("still closes when storage is unavailable", () => {
+    vi.stubGlobal("window", {
+      get localStorage() {
+        throw new Error("blocked");
+      },
+    });
+    expect(readTourSeen()).toBe(false);
+    expect(reducer({ step: "setup" }, finishTour()).step).toBeNull();
   });
 });

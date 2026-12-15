@@ -112,7 +112,9 @@ const Layout: React.FC = () => {
 
               <SimSetupModal open={simSetupOpen} onOpenChange={setSimSetupOpen} />
 
-              <TourOverlay simSetupOpen={simSetupOpen} />
+              {!simSetupOpen && (
+                <TourOverlay onOpenSetup={() => setSimSetupOpen(true)} />
+              )}
             </>
           )}
 

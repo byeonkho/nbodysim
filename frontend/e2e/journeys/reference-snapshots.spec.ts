@@ -15,15 +15,10 @@ journey(
     });
     await j.goto("/");
     await j.waitForCanvas();
-    const tour = j.page.getByRole("dialog", { name: /intro tour/i });
-    await tour.waitFor({ state: "visible" });
-    const solo = tour.getByRole("button", { name: /explore solo/i });
-    if (await solo.isVisible()) await solo.click();
-    else await tour.getByRole("button", { name: "Skip" }).click();
+    await j.page.getByRole("button", { name: /explore solo/i }).click();
     await j.waitForRequest("GET", /clip-default-v4-science3\.bin/, 200);
     await j.page.getByRole("button", { name: "Pause", exact: true }).click();
     await j.page
-      .locator('[data-tour="body-selector"]')
       .getByRole("button", { name: "Mercury", exact: true })
       .click();
     await j.page.getByRole("button", { name: "Drift", exact: true }).click();

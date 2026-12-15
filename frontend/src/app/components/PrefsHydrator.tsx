@@ -42,7 +42,7 @@ export function PrefsHydrator() {
     // they later return on desktop.
     const prefersCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
     if (isDesktopTourViewport(window.innerWidth, prefersCoarsePointer) && !readTourSeen()) {
-      dispatch(startTour(undefined));
+      dispatch(startTour());
     }
 
     // Single-shot on mount; ignore prefs changes from other tabs (no

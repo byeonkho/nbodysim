@@ -11,6 +11,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { RotateCcw } from "lucide-react";
+import { selectTourStep } from "@/app/store/slices/TourSlice";
 import { selectPlaybackNotice, selectTransportAction } from "./playbackControls";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -68,7 +69,6 @@ import { ScrubberMarkers } from "@/app/components/chrome/ScrubberMarkers";
 export function Timeline() {
   return (
     <div
-      data-tour="timeline"
       className="glass pointer-events-auto absolute right-6 bottom-[18px] left-6 flex items-center gap-[18px] px-[18px] py-[14px]"
       style={{ borderRadius: 14 }}
     >
@@ -287,6 +287,7 @@ function Scrubber() {
       <div
         ref={trackRef}
         data-testid="desktop-scrubber"
+        data-tour="scrubber"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         className="relative h-8 cursor-pointer touch-none select-none"
@@ -340,6 +341,7 @@ function ViewToggles() {
   const scale = useSelector(selectSimulationScale);
   const cameraPreset = useSelector(selectCameraPreset);
   const drift = useSelector(selectOverlayEnabled);
+  const tourStep = useSelector(selectTourStep);
   // Only meaningful while the overlay is on; flips rarely (per fetch), so a
   // plain subscription is fine here (chip row is prep, not the render loop).
   const driftBusy = useSelector(selectGroundTruthFetchInFlight);
@@ -401,10 +403,11 @@ function ViewToggles() {
       <ToggleChip
         icon={VIEW_TOGGLE_ICONS.drift}
         label="Drift"
+        tourTarget="drift"
         on={drift}
         busy={drift && driftBusy}
         onClick={() => dispatch(setOverlayEnabled(!drift))}
-        tooltip={DRIFT_CHIP_TOOLTIP}
+        tooltip={tourStep === "drift" ? undefined : DRIFT_CHIP_TOOLTIP}
       />
       <ToggleChip
         icon={VIEW_TOGGLE_ICONS.scale}
@@ -430,6 +433,7 @@ function ViewToggles() {
 const noopSubscribe = () => () => {};
 
 function ToggleChip({
+  tourTarget,
   icon,
   label,
   on,
@@ -438,6 +442,7 @@ function ToggleChip({
   onClick,
   tooltip,
 }: {
+  tourTarget?: string;
   icon: React.ReactNode;
   label: string;
   on?: boolean;
@@ -497,6 +502,7 @@ function ToggleChip({
     <>
       <button
         ref={buttonRef}
+        data-tour={tourTarget}
         type="button"
         onClick={onClick}
         aria-pressed={hasValue ? undefined : Boolean(on)}
