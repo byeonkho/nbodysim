@@ -41,6 +41,7 @@ export function MobileTransportBar() {
           whole bar instead of fighting the transport buttons for space. */}
       <div
         ref={trackRef}
+        data-testid="mobile-scrubber"
         className="relative h-8 w-full cursor-pointer touch-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);

@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static personal.spacesim.constants.SimulationLimits.NOMINAL_STEPS;
+import static personal.spacesim.constants.SimulationLimits.validChunkLimit;
 import static personal.spacesim.simulation.state.GlobalState.COORDS_PER_BODY;
 
 @Getter
@@ -33,7 +35,7 @@ public class Simulation {
     private String timeStepUnit;
     private final double effectiveStepSeconds;
     private boolean hasEmittedInitialFrame = false;
-    private static final int TIMESTEPS_TO_RUN = 10_000;
+    private int stepsPerChunk = NOMINAL_STEPS;
 
     /**
      * DP853's derivative evaluations per accepted, interpolated step under
@@ -237,7 +239,7 @@ public class Simulation {
         // from N and the per-chunk duration. (N-1) gaps span N samples.
         // Only meaningful for the adaptive path; 0.0 otherwise.
         this.effectiveStepSeconds = configureOrbits(convertTimeStep(timeStepUnit));
-        double chunkDurationSeconds = TIMESTEPS_TO_RUN * effectiveStepSeconds;
+        double chunkDurationSeconds = NOMINAL_STEPS * effectiveStepSeconds;
         this.targetGapSeconds = isAdaptiveIntegrator && targetSnapshotsPerChunk > 1
                 ? chunkDurationSeconds / (targetSnapshotsPerChunk - 1)
                 : 0.0;
@@ -293,6 +295,21 @@ public class Simulation {
             }
         }
         return step;
+    }
+
+    /**
+     * Before publishing a session, shorten transfers to fit the client.
+     * Reserve one slot for the epoch. Keep the original session-wide sampling
+     * grid, including DP853's fractional spacing across chunk boundaries.
+     */
+    public void limitChunkSamples(int maxSamples) {
+        if (hasEmittedInitialFrame) throw new IllegalStateException("Session already started");
+        if (!validChunkLimit(maxSamples)) throw new IllegalArgumentException("Invalid chunk limit");
+        int intervals = maxSamples - 1;
+        int steps = isAdaptiveIntegrator
+                ? intervals * NOMINAL_STEPS / (targetSnapshotsPerChunk - 1)
+                : intervals * keyframesPerKept;
+        stepsPerChunk = Math.min(NOMINAL_STEPS, steps);
     }
 
     private void update() {
@@ -367,7 +384,7 @@ public class Simulation {
             }
 
             int currentTimeStep = 0;
-            while (currentTimeStep < TIMESTEPS_TO_RUN) {
+            while (currentTimeStep < stepsPerChunk) {
                 update();
                 globalStepCount++;
 
@@ -393,14 +410,14 @@ public class Simulation {
         double totalTimeSeconds = (endTime - startTime) / 1_000_000_000.0;
 
         log.info("Simulation completed for {} steps of {} s in {} seconds.",
-                TIMESTEPS_TO_RUN, effectiveStepSeconds, totalTimeSeconds);
+                stepsPerChunk, effectiveStepSeconds, totalTimeSeconds);
         log.info("Simulation ran using frame: {}", frame.getName());
 
         Dp853Telemetry telemetry = null;
         if (isAdaptiveIntegrator && acceptedSubstepCount > 0) {
             long evalsThisChunk = integrator.getEvaluationCount() - evalCountAtStart;
             double estimatedAttempts =
-                    estimateDp853Attempts(evalsThisChunk, TIMESTEPS_TO_RUN);
+                    estimateDp853Attempts(evalsThisChunk, stepsPerChunk);
             double acceptRate = estimatedAttempts > 0
                     ? Math.min(1.0, acceptedSubstepCount / estimatedAttempts)
                     : 1.0;

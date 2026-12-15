@@ -64,6 +64,8 @@ export interface components {
             timeStepUnit?: string;
             fidelityBucket?: string;
             previousSessionID?: string;
+            /** Format: int32 */
+            maxChunkSamples?: number;
         };
         CelestialBodyWrapper: {
             /** Format: double */

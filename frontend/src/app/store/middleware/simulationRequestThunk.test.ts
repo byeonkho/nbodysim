@@ -133,6 +133,63 @@ describe("requestRunSimulation: stale-session guard", () => {
     expect(store.getState().request.errorMessage).toBeNull();
   });
 
+  it("stops a server that ignores the negotiated sample limit before truncating the epoch", async () => {
+    const store = buildStore();
+    const params = sessionParams("LIVE");
+    params.simulationMetaData = { sessionID: "LIVE", bufferByteBudget: 3 * 68 };
+    store.dispatch(loadSimulation(params));
+    const run = store.dispatch(requestRunSimulation({ sessionID: "LIVE" }));
+    await vi.waitFor(() => expect(FakeWorker.last?.pending).toHaveLength(1));
+    FakeWorker.last?.reply();
+    await run;
+    expect(store.getState().simulation.chunkBuffer).toBeNull();
+    expect(
+      store.getState().simulation.simulationParameters.simulationMetaData,
+    ).toBeNull();
+    expect(store.getState().request.errorMessage).toMatch(/too large/);
+  });
+
+  it("keeps a rewind during decode and retries the same index when there is room", async () => {
+    const store = buildStore();
+    const params = sessionParams("LIVE");
+    params.simulationMetaData = { sessionID: "LIVE", bufferByteBudget: 8 * 68 };
+    store.dispatch(loadSimulation(params));
+    store.dispatch(appendChunkToBuffer(cannedPayload()));
+    store.dispatch(appendChunkToBuffer(cannedPayload()));
+    store.dispatch(setCurrentTimeStepIndex(3.99));
+    expect(fetch).not.toHaveBeenCalled();
+    store.dispatch(setCurrentTimeStepIndex(4));
+    await vi.waitFor(() => expect(FakeWorker.last?.pending).toHaveLength(1));
+    store.dispatch(setCurrentTimeStepIndex(0));
+    FakeWorker.last?.reply();
+    await vi.waitFor(() =>
+      expect(store.getState().request.isRequestInProgress).toBe(false),
+    );
+    expect(store.getState().simulation.chunksAppended).toBe(2);
+    expect(store.getState().simulation.chunkBuffer?.bufferStartTimestep).toBe(
+      0,
+    );
+    store.dispatch(setCurrentTimeStepIndex(4.5));
+    await vi.waitFor(() => expect(FakeWorker.last?.pending).toHaveLength(1));
+    FakeWorker.last?.reply();
+    await vi.waitFor(() =>
+      expect(store.getState().simulation.chunksAppended).toBe(3),
+    );
+    expect(store.getState().simulation.chunkBuffer?.bufferStartTimestep).toBe(
+      4,
+    );
+    expect(store.getState().simulation.timeState.currentTimeStepIndex).toBe(
+      0.5,
+    );
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.map(
+          ([, init]) => JSON.parse(String(init?.body)).expectedChunkIndex,
+        ),
+    ).toEqual([2, 2]);
+  });
+
   it("appends the chunk when the session is unchanged", async () => {
     const store = buildStore();
     store.dispatch(loadSimulation(sessionParams("LIVE")));

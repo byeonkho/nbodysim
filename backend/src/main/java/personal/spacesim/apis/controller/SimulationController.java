@@ -12,6 +12,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import personal.spacesim.constants.FidelityBucket;
+import personal.spacesim.constants.SimulationLimits;
 import personal.spacesim.dtos.GroundTruthResponse;
 import personal.spacesim.dtos.GroundTruthSampleRequest;
 import personal.spacesim.dtos.SimulationChunkRequest;
@@ -105,6 +106,10 @@ public class SimulationController {
                 || celestialBodyNames.size() > BodyCatalog.MAX_BODIES_PER_SIM) {
             return ResponseEntity.badRequest().build();
         }
+        Integer maxChunkSamples = request.maxChunkSamples();
+        if (maxChunkSamples != null && !SimulationLimits.validChunkLimit(maxChunkSamples)) {
+            return ResponseEntity.badRequest().build();
+        }
         Set<String> normalizedBodyNames = new HashSet<>(celestialBodyNames.size());
         for (String name : celestialBodyNames) {
             if (!BodyCatalog.isKnown(name)) {
@@ -169,7 +174,8 @@ public class SimulationController {
                     date,
                     timeStepUnit,
                     bucket.keyframesPerKept(),
-                    bucket.targetSnapshotsPerChunk()
+                    bucket.targetSnapshotsPerChunk(),
+                    maxChunkSamples
             );
         } catch (SessionCapacityExceededException e) {
             logger.warn("Rejecting /initialize: {}", e.getMessage());

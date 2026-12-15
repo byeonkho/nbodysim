@@ -2,13 +2,10 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { RootState } from "@/app/store/Store";
 import type { DetectedEvent } from "@/app/utils/eventScanner";
 
-// The full map of detected notable events plus per-event narration state.
-// Events use GLOBAL timestep coordinates (eviction-invariant). The scrubber
-// markers read this whole array; narration marks each eligible event once.
-
+// Stable global coordinates for scrubber markers. Narration advances separately
+// so crossing an event does not invalidate every marker.
 export interface SimEvent extends DetectedEvent {
   id: number;
-  narrated: boolean;
 }
 
 interface NotableEventsState {
@@ -37,7 +34,6 @@ export const notableEventsSlice = createSlice({
         state.detectedEvents.push({
           ...e,
           id: state.nextId,
-          narrated: false,
         });
         state.nextId += 1;
       }
@@ -47,13 +43,6 @@ export const notableEventsSlice = createSlice({
       );
       state.detectedEvents.sort((a, b) => a.timeIndex - b.timeIndex);
     },
-    markEventsNarrated: (state, action: PayloadAction<number[]>) => {
-      for (const event of state.detectedEvents) {
-        if (action.payload.includes(event.id)) {
-          event.narrated = true;
-        }
-      }
-    },
     resetNotableEvents: (state) => {
       state.detectedEvents = [];
       state.nextId = 1;
@@ -61,19 +50,10 @@ export const notableEventsSlice = createSlice({
   },
 });
 
-export const { addDetectedEvents, markEventsNarrated, resetNotableEvents } =
+export const { addDetectedEvents, resetNotableEvents } =
   notableEventsSlice.actions;
 
 export const selectDetectedEvents = (state: RootState): SimEvent[] =>
   state.notableEvents.detectedEvents;
-
-export function eventsToNarrate(
-  events: SimEvent[],
-  playheadGlobal: number,
-): SimEvent[] {
-  return events.filter(
-    (event) => !event.narrated && event.timeIndex <= playheadGlobal,
-  );
-}
 
 export default notableEventsSlice.reducer;

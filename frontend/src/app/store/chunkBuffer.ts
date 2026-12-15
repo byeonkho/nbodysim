@@ -26,7 +26,7 @@ export interface ChunkBuffer {
   // Number of valid timesteps currently in the buffer. Write cursor.
   totalTimesteps: number;
   // Where the kept window starts in the session's global timestep numbering.
-  // Advances by CHUNK_SIZE every eviction.
+  // Advances by the exact overflow on eviction.
   bufferStartTimestep: number;
   // Chunk-level DP853 telemetry tracking the most-recently-appended
   // chunk. null when the active integrator is fixed-step. Latest-write-
@@ -85,25 +85,30 @@ export function computeBufferCapacity(
   // playable). Unreachable with the backend's 50-body cap; pure insurance.
   return Math.max(
     1,
-    Math.floor(byteBudget / (bodyCount * BYTES_PER_TIMESTEP_PER_BODY)),
+    // Two Float64 clocks and the Float32 energy plane accompany each row.
+    Math.floor(byteBudget / (bodyCount * BYTES_PER_TIMESTEP_PER_BODY + 20)),
   );
+}
+
+// Leave one full transfer available for prefetch even on a narrow screen.
+// The first fixed-step transfer can include the epoch in addition to all steps.
+export function maxLiveChunkSamples(capacity: number): number {
+  return Math.min(CHUNK_SIZE + 1, Math.floor(capacity / 2));
 }
 
 // Pre-flight for preset clips: a clip decodes entirely into the buffer up
 // front (no streaming, no eviction headroom), so only play it from the static
 // asset when it fits well inside the client budget; callers fall back to the
 // live streaming path (which evicts gracefully) otherwise. The 0.8 factor
-// leaves headroom for the buffer's fixed overheads (timestamps, deltaE
-// planes) and future growth. budgetBytes is injectable for tests.
+// leaves headroom for future growth. budgetBytes is injectable for tests.
 export function clipFitsClientBudget(
   bodyCount: number,
   chunkCount: number,
   samplesPerChunk: number,
   budgetBytes: number = selectBufferByteBudget(),
 ): boolean {
-  const decodedBytes =
-    chunkCount * samplesPerChunk * bodyCount * BYTES_PER_TIMESTEP_PER_BODY;
-  return decodedBytes <= 0.8 * budgetBytes;
+  const capacity = computeBufferCapacity(bodyCount, budgetBytes);
+  return 1 + chunkCount * samplesPerChunk <= 0.8 * capacity;
 }
 
 export function createChunkBuffer(
@@ -132,7 +137,7 @@ export function createChunkBuffer(
 
 /**
  * Appends a chunk of timesteps to the buffer. If the new data won't fit,
- * shifts the buffer left by `chunkLen` slots to make room (evicting the
+ * shifts the buffer left by the overflow to make room (evicting the
  * oldest entries) and advances `bufferStartTimestep` accordingly. If a
  * single chunk is larger than the whole buffer, evicts everything resident
  * and keeps only the newest `capacity` samples of the incoming chunk.
@@ -193,10 +198,9 @@ export function appendChunk(
   let shifted = 0;
 
   if (buffer.totalTimesteps + chunkLen > buffer.capacity) {
-    // Drop the oldest `chunkLen` timesteps. One chunk's worth of eviction
-    // always makes room here: totalTimesteps <= capacity is an invariant,
-    // and the oversized case (chunkLen > capacity) was handled above.
-    const dropCount = chunkLen;
+    // Keep all usable history. The first chunk can be one sample longer,
+    // and adaptive chunks need not all have exactly the same length.
+    const dropCount = buffer.totalTimesteps + chunkLen - buffer.capacity;
     const surviveCount = buffer.totalTimesteps - dropCount;
 
     // Shift positions, timestamps, and deltaERelative left by dropCount

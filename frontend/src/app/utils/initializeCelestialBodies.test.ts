@@ -61,6 +61,29 @@ describe("initializeCelestialBodies", () => {
     vi.unstubAllGlobals();
   });
 
+  it("reserves space for two live transfers within a narrow viewport budget", async () => {
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    fetchMock.mockResolvedValueOnce(okResponse());
+    const dispatch = vi.fn();
+    await initializeCelestialBodies(dispatch as unknown as AppDispatch, {
+      ...REQUEST_BODY,
+      celestialBodyNames: Array.from({ length: 40 }, (_, i) => String(i)),
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).maxChunkSamples).toBe(
+      3243,
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: loadSimulation.type,
+        payload: expect.objectContaining({
+          simulationMetaData: expect.objectContaining({
+            bufferByteBudget: 12 * 1024 * 1024,
+          }),
+        }),
+      }),
+    );
+  });
+
   it("retries a cold-wake 502 then succeeds", async () => {
     fetchMock
       .mockResolvedValueOnce(statusResponse(502))

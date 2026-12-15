@@ -192,6 +192,10 @@
           },
           "previousSessionID" : {
             "type" : "string"
+          },
+          "maxChunkSamples" : {
+            "type" : "integer",
+            "format" : "int32"
           }
         }
       },

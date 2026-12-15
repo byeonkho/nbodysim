@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { selectDetectedEvents } from "@/app/store/slices/NotableEventsSlice";
 import {
@@ -14,7 +14,7 @@ import { layoutMarkers } from "@/app/utils/markerLayout";
 // Shared marker overlay for the desktop and mobile scrubbers. Absolutely fills
 // its parent track; positions are a fraction of the measured track width.
 // Markers involving the active body are accented; clicking seeks the playhead.
-export function ScrubberMarkers() {
+export const ScrubberMarkers = memo(function ScrubberMarkers() {
   const dispatch = useDispatch();
   const events = useSelector(selectDetectedEvents);
   const bufferStart = useSelector(selectBufferStartTimestep);
@@ -41,7 +41,7 @@ export function ScrubberMarkers() {
   const seekTo = (timeIndex: number) => {
     const local = timeIndex - bufferStart;
     if (local < 0 || local > total - 1) return;
-    dispatch(setCurrentTimeStepIndex(Math.round(local)));
+    dispatch(setCurrentTimeStepIndex(local));
   };
 
   return (
@@ -66,6 +66,7 @@ export function ScrubberMarkers() {
           <button
             key={first.id}
             type="button"
+            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => seekTo(first.timeIndex)}
             title={label}
             aria-label={label}
@@ -93,4 +94,4 @@ export function ScrubberMarkers() {
       })}
     </div>
   );
-}
+});

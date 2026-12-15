@@ -27,7 +27,7 @@ interface EventLogState {
   nextId: number;
 }
 
-const MAX_EVENTS = 200;
+export const MAX_EVENTS = 200;
 
 const initialState: EventLogState = {
   events: [],
@@ -41,9 +41,7 @@ export const eventLogSlice = createSlice({
   reducers: {
     pushEvent: (
       state,
-      action: PayloadAction<
-        Omit<LogEvent, "id" | "ts"> & { ts?: number }
-      >,
+      action: PayloadAction<Omit<LogEvent, "id" | "ts"> & { ts?: number }>,
     ) => {
       const event: LogEvent = {
         id: state.nextId,
@@ -58,6 +56,32 @@ export const eventLogSlice = createSlice({
       if (state.events.length > MAX_EVENTS) {
         state.events.length = MAX_EVENTS;
       }
+    },
+    pushSimEvents: (
+      state,
+      action: PayloadAction<{
+        events: Pick<LogEvent, "severity" | "message" | "timeIndex">[];
+        skipped: number;
+        ts: number;
+      }>,
+    ) => {
+      // Preserve the ids and newest-first order of individual pushes, even
+      // when a seek crossed more events than can survive in the panel.
+      const { events, skipped, ts } = action.payload;
+      const overflow = Math.max(0, events.length - MAX_EVENTS);
+      state.nextId += skipped + overflow;
+      const kept = overflow ? events.slice(overflow) : events;
+      const rows = kept.map(({ severity, message, timeIndex }): LogEvent => ({
+        id: state.nextId++,
+        ts,
+        source: "SIM",
+        severity,
+        message,
+        timeIndex,
+      }));
+      state.events = rows
+        .reverse()
+        .concat(state.events.slice(0, MAX_EVENTS - rows.length));
     },
     setEventFilter: (state, action: PayloadAction<EventFilter>) => {
       state.filter = action.payload;
@@ -77,6 +101,7 @@ export const eventLogSlice = createSlice({
 
 export const {
   pushEvent,
+  pushSimEvents,
   setEventFilter,
   clearEvents,
   invalidateSimSeekTargets,

@@ -5,7 +5,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | Phase | Priority | Scope | Status |
 | --- | --- | --- | --- |
 | 1 | Critical | Moon stability and orbital readouts | Verified locally |
-| 2 | Critical | Event processing and playback continuity | Planned |
+| 2 | Critical | Event processing and playback continuity | Verified locally |
 | 3 | High | Playback controls, frames and accuracy language | Planned |
 | 4 | High | Scene and mobile legibility | Planned |
 | 5 | Medium | Guided exploration | Planned |
@@ -42,12 +42,29 @@ The [step limit and orbital calculation](../ARCHITECTURE.md#cubic-hermite-interp
 
 Seeking from start to end triggered 49,157 Redux notifications for 49,155 detected events in Gas giants + moons. Only 200 log rows survive. Local production-mode store processing took 5.3–6.3 seconds there and about 3.5 seconds for Full system (34,196 events), excluding rendering.
 
-The shorter Phase 1 clips yield 8,455 events in Gas giants + moons and 2,565 in Full system. Keep the older workloads for performance comparisons. The event processing algorithm is unchanged.
+Before Phase 2, the shorter Phase 1 clips yielded 8,455 events in Gas giants + moons and 2,565 in Full system. The event processing algorithm was unchanged at that point.
 
 - Batch narration, advance through sorted events without rescanning history each tick, and reduce repetitive moon events. Keep meaningful events discoverable and preserve rewind and eviction semantics.
 - Fit live chunks and prefetch headroom to client capacity. With 40 bodies, hourly DP853 and High quality, a 12 MiB buffer held 6,553 of 10,000 samples. The requested 5 June 2024 start became 26 October. The next append skipped from July to December 2025.
 
 **Acceptance.** Repeat the seek benchmark and record latency and notification counts. Check that log work stays bounded, events appear once, and low-memory playback starts at the chosen epoch and crosses successive chunks without a time jump.
+
+### Phase 2 results
+
+The [event middleware](../frontend/src/app/store/middleware/notableEventsMiddleware.ts) checks the next pending event once per tick. Seeks use binary search and one log update containing at most 200 rows. Marker and log clicks retain fractional event positions.
+
+| Original workload | Notifications before | Notifications after | Seek before | Median seek after |
+| --- | ---: | ---: | ---: | ---: |
+| Gas giants + moons, 49,155 events | 49,157 | 2 | 5.3–6.3 s | 0.32 ms |
+| Full system, 34,196 events | 34,198 | 2 | about 3.5 s | 0.28 ms |
+
+For the comparison, replay the event lists from the original clips at `d4776d4` in a production-mode store, subscribe to count notifications and time the dispatch from the start to the last saved index. The new times are medians of five local seeks. They exclude scanning, decoding and rendering. A [regression test](../frontend/src/app/store/middleware/notableEventsMiddleware.test.ts) pins dispatch count, log order, rewind behavior and marker identity without relying on machine speed.
+
+With the [moon event rules](../ARCHITECTURE.md#timeline-events), the current Gas giants + moons clip yields 400 events and Full system yields 112. The [desktop check](../frontend/e2e/journeys/notable-events.spec.ts) verifies that seeking forward, rewinding and seeking again leaves the same 200 clickable rows in the dense preset.
+
+The [mobile WebKit check](../frontend/e2e/journeys/live-playback.spec.ts) ran Full system with 40 bodies, Hours, DP853 and High quality. It verified the requested 5 June 2024 epoch, identical paused timestamps before and after successive appends through chunk four, and forward playback after eviction. The 12 MiB rolling buffer holds 6,486 samples including both clocks and energy. Each transfer contains at most 3,243 samples. [Server tests](../backend/src/test/java/personal/spacesim/apis/SimulationControllerTest.java) check every timestamp across four chunks for RK4 and DP853. Smaller transfers increase request frequency at the same playback quality.
+
+Local verification passed 239 backend tests, 464 frontend tests and all 29 applicable browser journeys. The asset generator was gated off. The frontend production build, lint and TypeScript checks also passed. Mobile verification used headless WebKit.
 
 ## Phase 3. Playback controls, frames and accuracy language
 

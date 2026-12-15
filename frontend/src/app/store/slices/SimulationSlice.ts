@@ -14,6 +14,7 @@ import {
   computeBufferCapacity,
   createChunkBuffer,
   getTimestampAsIsoString,
+  maxLiveChunkSamples,
   selectBufferByteBudget,
 } from "@/app/store/chunkBuffer";
 import SimConstants, {
@@ -53,6 +54,7 @@ export type CelestialBodyProperties = Partial<CelestialBodyWire> & {
 };
 
 interface SimulationMetadata {
+  bufferByteBudget?: number;
   sessionID: string;
   effectiveStepSeconds?: number;
 }
@@ -248,7 +250,9 @@ export const simulationSlice = createSlice({
 
       // First chunk creates the buffer at the session-start capacity.
       if (state.chunkBuffer === null) {
-        const byteBudget = selectBufferByteBudget();
+        const byteBudget =
+          state.simulationParameters.simulationMetaData?.bufferByteBudget ??
+          selectBufferByteBudget();
         const capacity = computeBufferCapacity(payload.bodyCount, byteBudget);
         state.chunkBuffer = createChunkBuffer(payload.bodyNames, capacity);
         console.info(
@@ -517,6 +521,9 @@ export const simulationUpdateDataMiddleware: Middleware =
 
       if (
         remaining <= threshold &&
+        (!buffer ||
+          remaining <=
+            buffer.capacity - maxLiveChunkSamples(buffer.capacity)) &&
         !state.request.isRequestInProgress &&
         !state.request.isLaunchInProgress
       ) {

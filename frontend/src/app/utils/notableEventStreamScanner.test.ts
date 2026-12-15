@@ -56,8 +56,7 @@ function refinedFlybyChunk(): ScannerChunkPayload {
     const x = t < 11 ? (t - 5.4) * 1e9 : 4e9;
     positions[base] = x;
     positions[base + 1] = 1e8;
-    positions[base + 3] =
-      t < 11 ? 1e9 / dtSeconds : -0.6e9 / dtSeconds;
+    positions[base + 3] = t < 11 ? 1e9 / dtSeconds : -0.6e9 / dtSeconds;
   }
   return {
     bodyNames: ["A", "B"],
@@ -75,19 +74,16 @@ describe("NotableEventStreamScanner Sun-relative extrema", () => {
 
     const events = scanner.consume(radialChunk([1, 2, 3], 2), 2);
 
-    expect(
-      events.filter((event) => event.type === "perihelion"),
-    ).toHaveLength(1);
+    expect(events.filter((event) => event.type === "perihelion")).toHaveLength(
+      1,
+    );
     expect(Math.round(events[0].timeIndex)).toBe(2);
     expect(scanner.consume(radialChunk([4, 5], 5), 5)).toEqual([]);
   });
 
   it("detects strict perihelion and aphelion but ignores flat extrema", () => {
     const scanner = new NotableEventStreamScanner();
-    const events = scanner.consume(
-      radialChunk([3, 1, 3, 5, 3, 3, 5], 0),
-      0,
-    );
+    const events = scanner.consume(radialChunk([3, 1, 3, 5, 3, 3, 5], 0), 0);
     expect(
       events
         .filter((event) => event.type !== "closestApproach")
@@ -116,9 +112,7 @@ describe("NotableEventStreamScanner Sun-relative extrema", () => {
   it("fails closed on an index gap and never creates an event across it", () => {
     const scanner = new NotableEventStreamScanner();
     scanner.consume(radialChunk([3, 2], 0), 0);
-    expect(() => scanner.consume(radialChunk([1, 2], 5), 5)).toThrow(
-      /index/i,
-    );
+    expect(() => scanner.consume(radialChunk([1, 2], 5), 5)).toThrow(/index/i);
     expect(scanner.consume(radialChunk([3, 2, 1], 7), 7)).toEqual([]);
   });
 
@@ -141,10 +135,7 @@ describe("NotableEventStreamScanner closest-approach prominence", () => {
       ),
     ).toEqual([]);
 
-    const events = scanner.consume(
-      pairChunk([11, 30, 60, 100, 90], 10),
-      10,
-    );
+    const events = scanner.consume(pairChunk([11, 30, 60, 100, 90], 10), 10);
 
     expect(events).toHaveLength(1);
     expect(events[0].type).toBe("closestApproach");
@@ -163,20 +154,14 @@ describe("NotableEventStreamScanner closest-approach prominence", () => {
 
   it("does not emit an unresolved final candidate", () => {
     const scanner = new NotableEventStreamScanner();
-    expect(
-      scanner.consume(pairChunk([100, 10, 20, 40, 80], 0), 0),
-    ).toEqual([]);
+    expect(scanner.consume(pairChunk([100, 10, 20, 40, 80], 0), 0)).toEqual([]);
   });
 
   it("drops shallow and flat-bottom dips", () => {
     const shallow = new NotableEventStreamScanner();
-    expect(
-      shallow.consume(pairChunk([100, 98, 100, 99], 0), 0),
-    ).toEqual([]);
+    expect(shallow.consume(pairChunk([100, 98, 100, 99], 0), 0)).toEqual([]);
     const flat = new NotableEventStreamScanner();
-    expect(
-      flat.consume(pairChunk([100, 10, 10, 100, 90], 0), 0),
-    ).toEqual([]);
+    expect(flat.consume(pairChunk([100, 10, 10, 100, 90], 0), 0)).toEqual([]);
   });
 
   it("accepts a flat-topped surrounding peak after its later decline", () => {
@@ -205,4 +190,37 @@ describe("NotableEventStreamScanner closest-approach prominence", () => {
     expect(events[0].magnitude).toBeLessThan(1.5e8);
     expect(scanner.consume(pairChunk([5e9, 4e9], 12), 12)).toEqual([]);
   });
+});
+
+it("skips solar oscillations of selected planets' moons but keeps the planet's extrema", () => {
+  const scanner = new NotableEventStreamScanner();
+  const chunk = radialChunk([4, 3, 4, 5, 4], 0, ["Sun", "Io"]);
+  chunk.bodyNames.push("JUPITER");
+  chunk.bodyCount = 3;
+  chunk.positions = new Float64Array(5 * 18);
+  for (let i = 0; i < 5; i++) {
+    chunk.positions[i * 18 + 6] = [4, 3, 4, 5, 4][i];
+    chunk.positions[i * 18 + 12] = [3, 2, 3, 4, 3][i];
+  }
+  const extrema = scanner
+    .consume(chunk, 0)
+    .filter((e) => e.type !== "closestApproach");
+  expect(extrema.map((e) => e.bodies)).toEqual([["JUPITER"], ["JUPITER"]]);
+});
+
+it("spaces repeated sibling approaches across chunks and keeps a stronger warning", () => {
+  const scanner = new NotableEventStreamScanner();
+  const cycle = (i: number, minimum: number) =>
+    scanner.consume(
+      radialChunk([100, minimum, 100, 90, 100], i, ["IO", "Europa"]),
+      i,
+    );
+  expect(cycle(0, 70)).toHaveLength(1);
+  expect(cycle(5, 70)).toHaveLength(0);
+  expect(cycle(10, 20)).toHaveLength(1);
+  expect(cycle(15, 20)).toHaveLength(0);
+  for (let i = 20; i < 40; i += 5) cycle(i, 20);
+  expect(cycle(40, 20)).toHaveLength(1);
+  scanner.pruneBefore(44);
+  expect(cycle(45, 20)).toHaveLength(1);
 });

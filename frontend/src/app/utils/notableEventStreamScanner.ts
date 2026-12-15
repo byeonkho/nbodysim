@@ -1,3 +1,5 @@
+import { MOON_PARENT_OF } from "@/app/constants/BodyCatalog";
+import type { BodyKey } from "@/app/constants/BodyVisuals";
 import { Vector3 } from "three";
 import {
   createChunkBuffer,
@@ -14,6 +16,8 @@ import {
   type DetectedEvent,
 } from "@/app/utils/eventScanner";
 
+const MOON_REPEAT_MS = 30 * 86_400_000;
+
 type Trend = -1 | 0 | 1;
 
 interface PendingApproach {
@@ -23,7 +27,7 @@ interface PendingApproach {
   timeIndex: number;
   magnitude: number;
   bodies: [string, string];
-  message: string;
+  timestamp: number;
 }
 
 interface PairTrendState {
@@ -34,6 +38,8 @@ interface PairTrendState {
   trend: Trend;
   leftPeak: number | null;
   pending: PendingApproach | null;
+  siblings: boolean;
+  lastReport: { timeIndex: number; timestamp: number; warning: boolean } | null;
 }
 
 export interface ScannerChunkPayload {
@@ -49,6 +55,7 @@ export class NotableEventStreamScanner {
   private nextGlobalIndex: number | null = null;
   private window: ChunkBuffer | null = null;
   private primaryIndex = -1;
+  private solarBodies: number[] = [];
   private pairStates: PairTrendState[] = [];
   private readonly scratchA = new Vector3();
   private readonly scratchB = new Vector3();
@@ -88,10 +95,10 @@ export class NotableEventStreamScanner {
 
   pruneBefore(minGlobalIndex: number): void {
     for (const pair of this.pairStates) {
-      if (
-        pair.pending !== null &&
-        pair.pending.timeIndex < minGlobalIndex
-      ) {
+      if (pair.lastReport && pair.lastReport.timeIndex < minGlobalIndex) {
+        pair.lastReport = null;
+      }
+      if (pair.pending !== null && pair.pending.timeIndex < minGlobalIndex) {
         pair.pending = null;
       }
     }
@@ -142,8 +149,17 @@ export class NotableEventStreamScanner {
     this.primaryIndex = bodyNames.findIndex(
       (name) => name.toUpperCase() === "SUN",
     );
+    // A moon moving around its selected planet creates rapid oscillations
+    // in solar distance. Show the planet's solar extrema for that system.
+    const names = bodyNames.map((name) => name.toUpperCase());
+    const parents = names.map((name) => MOON_PARENT_OF[name as BodyKey]);
+    this.solarBodies = [];
     this.pairStates = [];
     for (let a = 0; a < bodyNames.length; a++) {
+      const parent = parents[a];
+      if (a !== this.primaryIndex && (!parent || !names.includes(parent))) {
+        this.solarBodies.push(a);
+      }
       for (let b = a + 1; b < bodyNames.length; b++) {
         this.pairStates.push({
           a,
@@ -153,6 +169,8 @@ export class NotableEventStreamScanner {
           trend: 0,
           leftPeak: null,
           pending: null,
+          siblings: parent !== undefined && parent === parents[b],
+          lastReport: null,
         });
       }
     }
@@ -165,6 +183,7 @@ export class NotableEventStreamScanner {
       this.window.bufferStartTimestep = 0;
     }
     for (const pair of this.pairStates) {
+      pair.lastReport = null;
       pair.olderDistance = null;
       pair.previousDistance = null;
       pair.trend = 0;
@@ -239,8 +258,7 @@ export class NotableEventStreamScanner {
   private detectSunRelativeExtrema(events: DetectedEvent[]): void {
     const window = this.window;
     if (window === null || this.primaryIndex < 0) return;
-    for (let bodyIndex = 0; bodyIndex < window.bodyCount; bodyIndex++) {
-      if (bodyIndex === this.primaryIndex) continue;
+    for (const bodyIndex of this.solarBodies) {
       const previous = this.distanceAt(0, bodyIndex, this.primaryIndex);
       const center = this.distanceAt(1, bodyIndex, this.primaryIndex);
       const next = this.distanceAt(2, bodyIndex, this.primaryIndex);
@@ -306,12 +324,11 @@ export class NotableEventStreamScanner {
       return;
     }
 
-    const change: Trend =
-      current > previous ? 1 : current < previous ? -1 : 0;
+    const change: Trend = current > previous ? 1 : current < previous ? -1 : 0;
 
     if (change < 0 && pair.trend >= 0) {
       if (pair.pending !== null) {
-        this.finalizePending(pair.pending, events);
+        this.finalizePending(pair, pair.pending, events);
         pair.pending = null;
       }
       pair.leftPeak = previous;
@@ -325,19 +342,13 @@ export class NotableEventStreamScanner {
     ) {
       const window = this.window;
       if (window === null || window.totalTimesteps !== 3) {
-        throw new Error(
-          "closest-approach refinement requires three keyframes",
-        );
+        throw new Error("closest-approach refinement requires three keyframes");
       }
       const refined = this.refinePairMinimum(pair.a, pair.b);
       const bodies: [string, string] = [
         window.bodyNames[pair.a],
         window.bodyNames[pair.b],
       ];
-      const isoDate = getTimestampAsIsoString(
-        window,
-        Math.round(refined.localIndex),
-      );
       pair.pending = {
         sampledMinimum: previous,
         leftPeak: pair.leftPeak,
@@ -345,7 +356,7 @@ export class NotableEventStreamScanner {
         timeIndex: window.bufferStartTimestep + refined.localIndex,
         magnitude: refined.distance,
         bodies,
-        message: describeApproach(bodies, isoDate),
+        timestamp: window.timestamps[Math.round(refined.localIndex)],
       };
     } else if (pair.pending !== null && current >= pair.pending.rightPeak) {
       pair.pending.rightPeak = current;
@@ -357,22 +368,39 @@ export class NotableEventStreamScanner {
   }
 
   private finalizePending(
+    pair: PairTrendState,
     pending: PendingApproach,
     events: DetectedEvent[],
   ): void {
     const reference = Math.min(pending.leftPeak, pending.rightPeak);
     if (reference <= 0) return;
-    const prominence =
-      (reference - pending.sampledMinimum) / reference;
+    const prominence = (reference - pending.sampledMinimum) / reference;
     if (prominence < MIN_PROMINENCE_FRACTION) return;
+    const warning = prominence >= WARN_PROMINENCE_FRACTION;
+    if (pair.siblings) {
+      const last = pair.lastReport;
+      if (
+        last &&
+        pending.timestamp - last.timestamp < MOON_REPEAT_MS &&
+        (!warning || last.warning)
+      )
+        return;
+      pair.lastReport = {
+        timeIndex: pending.timeIndex,
+        timestamp: pending.timestamp,
+        warning,
+      };
+    }
     events.push({
       type: "closestApproach",
       timeIndex: pending.timeIndex,
       bodies: pending.bodies,
-      severity:
-        prominence >= WARN_PROMINENCE_FRACTION ? "warn" : "info",
+      severity: warning ? "warn" : "info",
       magnitude: pending.magnitude,
-      message: pending.message,
+      message: describeApproach(
+        pending.bodies,
+        new Date(pending.timestamp).toISOString(),
+      ),
     });
   }
 }

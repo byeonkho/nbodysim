@@ -158,7 +158,7 @@ export function eventSeekLocalIndex(
 ): number | null {
   if (event.timeIndex === undefined) return null;
   const local = event.timeIndex - bufferStart;
-  return local >= 0 && local <= total - 1 ? Math.round(local) : null;
+  return local >= 0 && local <= total - 1 ? local : null;
 }
 
 function severityDotClass(severity: EventSeverity): string {
