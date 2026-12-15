@@ -140,7 +140,8 @@ public class SimulationSessionService {
             throw sessionNotFound(sessionID);
         }
         List<CelestialBodyWrapper> celestialBodyList = simulation.getCelestialBodies();
-        SimulationResponseMetadata metadata = new SimulationResponseMetadata(sessionID);
+        SimulationResponseMetadata metadata = new SimulationResponseMetadata(
+                sessionID, simulation.getEffectiveStepSeconds());
         return new SimulationResponseDTO(celestialBodyList, metadata);
     }
 

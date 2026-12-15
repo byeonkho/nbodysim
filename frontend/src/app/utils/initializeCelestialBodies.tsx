@@ -90,7 +90,10 @@ export const initializeCelestialBodies = async (
               celestialBodyPropertiesList:
                 data.celestialBodyPropertiesList ?? [],
               simulationMetaData: data.simulationMetaData
-                ? { sessionID: data.simulationMetaData.sessionID ?? "" }
+                ? {
+                    sessionID: data.simulationMetaData.sessionID ?? "",
+                    effectiveStepSeconds: data.simulationMetaData.effectiveStepSeconds,
+                  }
                 : null,
             }),
           );

@@ -56,12 +56,11 @@ export async function runSimulation(
   const ok = await pending;
   if (!ok || !isCurrentLaunch(epoch)) return false;
 
-  const sessionID =
-    store.getState().simulation.simulationParameters?.simulationMetaData
-      ?.sessionID;
-  if (!sessionID) return false;
+  const metadata = store.getState().simulation.simulationParameters.simulationMetaData;
+  if (!metadata?.sessionID) return false;
+  const { sessionID, effectiveStepSeconds } = metadata;
 
-  dispatch(setLastSimRequest(req));
+  dispatch(setLastSimRequest({ ...req, effectiveStepSeconds }));
   dispatchChunkRequest(dispatch, { sessionID });
   dispatch(setIsPaused(false));
   return true;

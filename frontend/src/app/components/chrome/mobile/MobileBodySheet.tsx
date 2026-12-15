@@ -75,7 +75,7 @@ export function MobileBodySheet() {
     (p: CelestialBodyProperties) =>
       p.name?.trim().toUpperCase() === orbitingNameUpper,
   );
-  const orbitingMu = orbitingProps?.mu;
+  const orbitalMu = activeProps?.orbitalMu ?? orbitingProps?.mu;
 
   const rangeRef = useRef<HTMLSpanElement>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
@@ -153,14 +153,14 @@ export function MobileBodySheet() {
       const orbIdx = orbitingNameUpper
         ? findIdx(buffer, orbitingNameUpper)
         : -1;
-      if (orbIdx >= 0 && orbitingMu && orbitingMu > 0) {
+      if (orbIdx >= 0 && orbitalMu && orbitalMu > 0) {
         readBodyStateInto(orbPos, orbVel, buffer, idx, orbIdx);
         const elements = computeOrbitalElements(
           { x: bodyPos.x, y: bodyPos.y, z: bodyPos.z },
           { x: bodyVel.x, y: bodyVel.y, z: bodyVel.z },
           { x: orbPos.x, y: orbPos.y, z: orbPos.z },
           { x: orbVel.x, y: orbVel.y, z: orbVel.z },
-          orbitingMu,
+          orbitalMu,
         );
         if (elements) {
           if (aRef.current)
@@ -199,7 +199,7 @@ export function MobileBodySheet() {
     upperName,
     activeProps,
     orbitingNameUpper,
-    orbitingMu,
+    orbitalMu,
     stateVectorRefNameUpper,
   ]);
 

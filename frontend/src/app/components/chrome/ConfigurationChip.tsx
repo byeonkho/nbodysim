@@ -24,7 +24,9 @@ export function ConfigurationChip({ onClick }: ConfigurationChipProps) {
 
   const frameDisplay = lastReq?.frame ?? "—";
   const integratorDisplay = (lastReq?.integrator ?? "—").toUpperCase();
-  const deltaTDisplay = lastReq ? formatTimeStep(lastReq.timeStepUnit) : "—";
+  const deltaTDisplay = lastReq
+    ? formatTimeStep(lastReq.timeStepUnit, lastReq.effectiveStepSeconds)
+    : "—";
   const bodiesDisplay = String(bodies?.length ?? 0);
 
   return (

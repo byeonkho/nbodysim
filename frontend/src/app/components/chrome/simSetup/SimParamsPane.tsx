@@ -104,7 +104,7 @@ export function SimParamsPane({
             ))}
           </Select>
         </MField>
-        <MField label="Δt step" tooltip={TIME_STEP_COPY}>
+        <MField label="Max step" tooltip={TIME_STEP_COPY}>
           <div className="text-hi tabular font-mono text-[14px]">
             {formatTimeStep(timeUnit)}
           </div>
@@ -119,9 +119,8 @@ export function SimParamsPane({
       </p>
       <PlaybackQualityPicker bucket={fidelityBucket} onChange={onFidelity} />
       <p className="text-dim mt-2.5 px-0.5 text-[11px] leading-[1.5]">
-        Lower quality sends fewer snapshots, so downloads are smaller and
-        smoother and the motion in between is filled in automatically. Higher
-        quality sends every step.
+        Higher quality saves more positions for smoother playback.
+        Fast moons can shorten the time each simulation covers.
       </p>
     </div>
   );

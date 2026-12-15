@@ -216,6 +216,10 @@
           "orbitingBody" : {
             "type" : "string"
           },
+          "orbitalMu" : {
+            "type" : "number",
+            "format" : "double"
+          },
           "referenceBodyNames" : {
             "type" : "array",
             "items" : {
@@ -243,6 +247,10 @@
         "properties" : {
           "sessionID" : {
             "type" : "string"
+          },
+          "effectiveStepSeconds" : {
+            "type" : "number",
+            "format" : "double"
           }
         }
       },

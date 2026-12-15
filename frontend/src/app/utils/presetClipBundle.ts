@@ -4,7 +4,7 @@
 // Envelope (all little-endian):
 //   uint32 manifestLength
 //   manifest JSON (UTF-8): { params, celestialBodyPropertiesList }
-//   repeated: uint32 chunkLength, chunk bytes (untouched zstd-compressed v3 payload)
+//   repeated: uint32 chunkLength, chunk bytes (untouched zstd-compressed v4 payload)
 // The Java writer is PresetClipAssetGeneratorTest; the staleness guard pins the
 // two together.
 
@@ -20,6 +20,7 @@ export interface PresetClipParams {
   integrator: string;
   frame: string;
   timeStepUnit: string;
+  effectiveStepSeconds: number;
   fidelityBucket: string;
   bodies: string[];
   chunkCount: number;
@@ -37,14 +38,14 @@ export interface PresetClipManifest {
 
 export interface ParsedPresetClipBundle {
   manifest: PresetClipManifest;
-  // Each entry is one zstd-compressed v3 chunk payload, decoded later via the
+  // Each entry is one zstd-compressed v4 chunk payload, decoded later via the
   // same worker the live chunk path uses.
   chunks: Uint8Array[];
 }
 
 // Format version in the filename so a wire-format bump busts the edge cache.
 export function clipUrl(presetId: string): string {
-  return `/clip-${presetId}-v4-science2.bin`;
+  return `/clip-${presetId}-v4-science3.bin`;
 }
 
 const utf8Decoder = new TextDecoder("utf-8");

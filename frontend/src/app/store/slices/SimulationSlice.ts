@@ -54,18 +54,20 @@ export type CelestialBodyProperties = Partial<CelestialBodyWire> & {
 
 interface SimulationMetadata {
   sessionID: string;
+  effectiveStepSeconds?: number;
 }
 
 // Snapshot of the most recent SimParams form submission. Surfaces as the
 // real values for Frame / Integrator / Δt readouts in the top status
 // strip; also feeds the BUFFER seconds calculation. Distinct from
-// `simulationMetaData` (which is sessionID only — backend-driven).
+// `simulationMetaData` (server session details).
 export interface LastSimRequest {
   celestialBodyNames: string[];
   date: string;
   frame: string;
   integrator: string;
   timeStepUnit: string;
+  effectiveStepSeconds?: number;
   /** Fidelity bucket — populated by the Sim Setup modal. Optional for
    * backwards-compat with any preserved request that pre-dates it. */
   fidelityBucket?: string;

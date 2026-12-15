@@ -138,14 +138,13 @@ export function BodyCard() {
 
   const velocityScratch = useRef<Vector3Simple>({ x: 0, y: 0, z: 0 });
 
-  // µ comes from the orbiting body's CelestialBodyProperties, which is
-  // populated by SimulationSlice from the binary chunk header. May be
-  // undefined briefly between body-switch and first chunk, so guard reads.
+  // Older live servers only provide the parent GM. New runs provide the
+  // pair GM, including the child's pull when it participates in gravity.
   const orbitingProps = propsList?.find(
     (p: CelestialBodyProperties) =>
       p.name?.trim().toUpperCase() === orbitingNameUpper,
   );
-  const orbitingMu = orbitingProps?.mu;
+  const orbitalMu = activeProps?.orbitalMu ?? orbitingProps?.mu;
 
   useEffect(() => {
     if (!isBodyActive || !upperName || !activeProps) return;
@@ -249,20 +248,19 @@ export function BodyCard() {
 
       // Keplerian elements — uses the orbital reference body (orbitingNameUpper)
       // unconditionally. Frame-independent: orbit shape doesn't change because
-      // you decided to look from somewhere else. µ comes from the orbiting body's
-      // CelestialBodyProperties; if missing (no chunks yet) we render dashes.
+      // you decided to look from somewhere else.
       const orbitingIdx = orbitingNameUpper
         ? findIdx(buffer, orbitingNameUpper)
         : -1;
 
-      if (orbitingIdx >= 0 && orbitingMu && orbitingMu > 0) {
+      if (orbitingIdx >= 0 && orbitalMu && orbitalMu > 0) {
         readBodyStateInto(orbitingPos, orbitingVel, buffer, idx, orbitingIdx);
         const elements = computeOrbitalElements(
           { x: bodyPos.x, y: bodyPos.y, z: bodyPos.z },
           { x: bodyVel.x, y: bodyVel.y, z: bodyVel.z },
           { x: orbitingPos.x, y: orbitingPos.y, z: orbitingPos.z },
           { x: orbitingVel.x, y: orbitingVel.y, z: orbitingVel.z },
-          orbitingMu,
+          orbitalMu,
         );
         if (elements) {
           if (semiMajorRef.current)
@@ -359,7 +357,7 @@ export function BodyCard() {
     orbitingNameUpper,
     stateVectorRefNameUpper,
     activeProps,
-    orbitingMu,
+    orbitalMu,
   ]);
 
   // Empty-space click in the scene dispatches setIsBodyActive(false) without

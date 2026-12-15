@@ -95,7 +95,7 @@ export function GhostLabel({
       )
     : undefined;
   const parentRadiusM = parentProps?.radius ?? 0;
-  const parentMu = parentProps?.mu ?? 0;
+  const orbitalMu = properties?.orbitalMu ?? parentProps?.mu ?? 0;
 
   useFrame(() => {
     if (!groupRef.current || !properties) return;
@@ -236,13 +236,13 @@ export function GhostLabel({
           }
           if (periodRef.current) {
             const elements =
-              parentMu > 0
+              orbitalMu > 0
                 ? computeOrbitalElements(
                     bodyStatePos.current,
                     bodyStateVel.current,
                     parStatePos.current,
                     parStateVel.current,
-                    parentMu,
+                    orbitalMu,
                   )
                 : null;
             periodRef.current.textContent = elements

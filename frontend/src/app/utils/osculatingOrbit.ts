@@ -1,7 +1,7 @@
 import type { Vector3Simple } from "@/app/store/slices/SimulationSlice";
 
 // Hot-path Keplerian-ellipse generator. Given a body's instantaneous state
-// vector (r, v) relative to its central body and the central body's µ,
+// vector (r, v) relative to its central body and the pair's µ,
 // writes `segments` 3D points around the closed osculating ellipse into
 // a pre-allocated Float32Array (3 floats per point, parent-relative
 // metres in ICRF axes).

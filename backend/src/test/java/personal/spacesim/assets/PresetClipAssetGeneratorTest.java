@@ -56,7 +56,7 @@ class PresetClipAssetGeneratorTest {
     private static final String FRAME_CODE = "heliocentric";
     private static final String TIME_UNIT = "Hours";
     private static final FidelityBucket BUCKET = FidelityBucket.MED_LOW;
-    // ~1.14 sim-years per chunk (10k hourly steps, kept 1-in-10); 6 ≈ 6.8 years.
+    // 10k steps per chunk, with a shorter step for fast moons.
     // The 40-body full catalog ships 4 chunks instead so its decoded size
     // stays well inside the lowMem client budget (assertion below).
     private static final int DEFAULT_CHUNK_COUNT = 6;
@@ -146,7 +146,9 @@ class PresetClipAssetGeneratorTest {
 
         ObjectNode manifest = mapper.createObjectNode();
         ObjectNode params = manifest.putObject("params");
-        params.put("dataRevision", 2);
+        params.put("dataRevision", 3);
+        double stepSeconds = init.simulationMetaData().effectiveStepSeconds();
+        params.put("effectiveStepSeconds", stepSeconds);
         params.put("formatVersion", BinaryResponseSerializer.FORMAT_VERSION);
         params.put("presetId", preset.id());
         params.put("epoch", EPOCH);
@@ -180,7 +182,7 @@ class PresetClipAssetGeneratorTest {
         }
         byte[] bundle = out.toByteArray();
 
-        Path asset = PUBLIC_DIR.resolve("clip-" + preset.id() + "-v4-science2.bin");
+        Path asset = PUBLIC_DIR.resolve("clip-" + preset.id() + "-v4-science3.bin");
         Files.createDirectories(asset.getParent());
         Files.write(asset, bundle);
 
@@ -190,7 +192,7 @@ class PresetClipAssetGeneratorTest {
         System.out.printf(
                 "[preset-clip] wrote %s: %d bodies, %d chunks, %.1f KB, ~%.1f sim-years%n",
                 asset.toAbsolutePath().normalize(), preset.bodies().size(), preset.chunkCount(),
-                bundle.length / 1024.0, preset.chunkCount() * 10_000.0 / 24.0 / 365.25);
+                bundle.length / 1024.0, preset.chunkCount() * 10_000.0 * stepSeconds / 86400.0 / 365.25);
     }
 
     private static byte[] u32le(int v) {

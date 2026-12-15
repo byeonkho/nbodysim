@@ -4,8 +4,8 @@ import type { BodyKey } from "@/app/constants/BodyVisuals";
 export interface ClipPreset {
   id: string;
   keys: readonly BodyKey[];
-  // Chunks captured in this preset's clip asset. 6 (~6.8 sim-years) except
-  // the 40-body full catalog, which ships 4 (~4.6 sim-years) so its decoded
+  // Simulated duration depends on the fastest moon. Six chunks except
+  // the 40-body full catalog, which ships four so its decoded
   // buffer stays well inside the 12 MB lowMem client budget.
   chunkCount: number;
 }

@@ -22,7 +22,7 @@ export const INTEGRATOR_HELP =
   "The math engine that moves the bodies forward. The choices run from fast-but-drifts to slower-but-stays-accurate.";
 
 export const TIME_STEP_COPY =
-  "How big a jump the math engine takes each step. Smaller jumps follow the curves more faithfully but take more of them to cover the same stretch of time. This sets that jump size.";
+  "The largest jump in time the simulation can take. Fast moons need smaller jumps to follow their orbits, so the simulator shortens the step when needed.";
 
 export const PLAYBACK_QUALITY_COPY =
   "How many snapshots of the motion the server sends. Fewer snapshots download faster and the gaps are filled in smoothly for you. More snapshots capture every wiggle but weigh more. It does not change the physics, only how finely the motion is sampled for playback.";

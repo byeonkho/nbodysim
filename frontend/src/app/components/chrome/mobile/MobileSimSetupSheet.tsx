@@ -355,7 +355,7 @@ export function MobileSimSetupSheet({
             {/* Time unit + delta-t */}
             <Field
               controlId={`${formId}-time-unit`}
-              label="Time step"
+              label="Maximum time step"
               help={TIME_STEP_COPY}
             >
               <div className="flex items-center gap-3">

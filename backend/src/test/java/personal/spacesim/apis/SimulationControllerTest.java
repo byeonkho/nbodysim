@@ -153,6 +153,8 @@ class SimulationControllerTest {
                 .andExpect(jsonPath("$.celestialBodyPropertiesList[0].radius").isNumber())
                 .andExpect(jsonPath("$.celestialBodyPropertiesList[0].position").doesNotExist())
                 .andExpect(jsonPath("$.celestialBodyPropertiesList[0].velocity").doesNotExist())
+                .andExpect(jsonPath("$.celestialBodyPropertiesList[1].orbitalMu").isNumber())
+                .andExpect(jsonPath("$.simulationMetaData.effectiveStepSeconds").value(86400.0))
                 .andExpect(jsonPath("$.simulationMetaData.sessionID").isString());
     }
 
