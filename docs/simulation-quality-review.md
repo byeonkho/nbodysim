@@ -12,6 +12,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 6 | High | Cross-feature regression and consistency | Verified locally |
 | 7 | High | Reference reliability and interaction edge cases | Verified locally |
 | 8 | High | Interface resilience and consistency | Verified locally |
+| 9 | Critical | Simulation integrity and configuration continuity | In progress |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -187,3 +188,15 @@ The combined review at `1036b81` found six issues in existing controls.
 - The gesture card sits below the body rail. With controls expanded, the canvas receives input at screen center at 568 × 320, 640 × 360 and 320 × 568. The 640 × 360 check simulates 44-pixel side insets and a 21-pixel bottom inset.
 
 Local verification passed the production build, lint, TypeScript, 499 frontend tests and all 60 applicable browser journeys with two workers. The suite skipped 30 viewport combinations by design. Chromium and WebKit screenshots confirmed the desktop log and tour placement, the day-count explanation and the compact mobile layouts. Physical phone gestures and cutout clearance remain unverified.
+
+## Phase 9. Simulation integrity and configuration continuity
+
+The review at `daa107c` reproduced five issues.
+
+1. With just the Sun and Mercury starting on 5 June 2024, weekly RK4 put Mercury 111.76 AU from the Sun on 4 February 2032. Daily RK4 gave 0.41 AU. Include Sun-centered orbits in the step limit and preserve the existing hourly presets.
+2. A live run followed by a preset and another live run left the original session allocated. Carry its ID through offline playback for the next live request.
+3. Editing the epoch and restoring the default minute unnecessarily called the backend on both desktop and mobile. Match equivalent UTC values without accepting a different instant.
+4. Switching layouts reset a 23-body configuration to 10 bodies in the builder. Escape retained uncommitted edits. Restore the last successful configuration when opening either builder.
+5. A full history put 200 buttons in the tab order. Keep one tab stop for seekable rows and use arrow keys to move between them.
+
+**Acceptance.** Compare Mercury with adaptive integration and check the original date. Verify session release, offline preset matching, cancellation and resizing in the browser. Check keyboard navigation and seeking through dense history. Rerun backend, frontend and browser checks.
