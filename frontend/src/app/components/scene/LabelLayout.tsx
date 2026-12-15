@@ -4,45 +4,40 @@ import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import { Vector3, type Camera } from "three";
 import type { CelestialBodyProperties } from "@/app/store/slices/SimulationSlice";
-import {
-  labelTransforms,
-  placeLabels,
-  type LabelBox,
-  type SceneBounds,
-} from "@/app/utils/labelLayout";
+import { labelFits, type SceneBounds } from "@/app/utils/labelLayout";
 
-export class SceneLabel implements LabelBox {
+export class SceneLabel {
   position = new Vector3();
-  x = 0;
-  y = 0;
   width = 0;
   height = 0;
-  left = 0;
-  top = 0;
-  hovered = false;
-  placement = -1;
-  applied: number | null = null;
+  visible: boolean | null = null;
   node: HTMLDivElement | null = null;
 
-  track(position: Vector3, hovered: boolean) {
-    this.position.copy(position);
-    this.hovered = hovered;
-  }
-
-  project(camera: Camera, width: number, height: number, projected: Vector3) {
+  update(
+    camera: Camera,
+    width: number,
+    height: number,
+    projected: Vector3,
+    bounds: SceneBounds,
+    focus: SceneBounds | null,
+    obstacle?: SceneBounds,
+  ) {
     if (!this.node) return;
     projected.copy(this.position).project(camera);
-    this.x =
-      Math.abs(projected.z) > 1 ? -Infinity : ((1 + projected.x) * width) / 2;
-    this.y = ((1 - projected.y) * height) / 2;
-  }
-
-  apply() {
-    if (!this.node || this.applied === this.placement) return;
-    this.applied = this.placement;
-    this.node.style.visibility = this.placement < 0 ? "hidden" : "visible";
-    if (this.placement >= 0)
-      this.node.style.transform = labelTransforms[this.placement];
+    const visible =
+      Math.abs(projected.z) <= 1 &&
+      labelFits(
+        ((1 + projected.x) * width) / 2,
+        ((1 - projected.y) * height) / 2,
+        this.width,
+        this.height,
+        bounds,
+        focus,
+        obstacle,
+      );
+    if (this.visible === visible) return;
+    this.visible = visible;
+    this.node.style.visibility = visible ? "visible" : "hidden";
   }
 
   // Html mounts its own DOM tree. Observe the actual text block, including
@@ -51,7 +46,7 @@ export class SceneLabel implements LabelBox {
     if (!node) return;
     this.node = node;
     // A reused node may still be visible from its previous layout.
-    this.applied = null;
+    this.visible = null;
     const observer = new ResizeObserver(([entry]) => {
       this.width = Math.ceil(entry.contentRect.width);
       this.height = Math.ceil(entry.contentRect.height);
@@ -65,19 +60,12 @@ export class SceneLabel implements LabelBox {
   };
 }
 
-function priority(name: string) {
-  return name === "EARTH" ? 0 : name === "MOON" ? 1 : 2;
-}
-
 export function createLabels(bodies: CelestialBodyProperties[]) {
   const byName = new Map<string, SceneLabel>();
   for (const body of bodies) {
-    if (body.name) byName.set(body.name.toUpperCase(), new SceneLabel());
+    if (body.name) byName.set(body.name.trim().toUpperCase(), new SceneLabel());
   }
-  const ordered = [...byName.keys()]
-    .sort((a, b) => priority(a) - priority(b))
-    .map((name) => byName.get(name)!);
-  return { byName, ordered };
+  return { byName, all: [...byName.values()] };
 }
 
 export function LabelLayout({
@@ -114,15 +102,16 @@ export function LabelLayout({
     }
     camera.updateMatrixWorld();
     for (let i = 0; i < labels.length; i++) {
-      labels[i].project(camera, size.width, size.height, projected.current);
+      labels[i].update(
+        camera,
+        size.width,
+        size.height,
+        projected.current,
+        visible,
+        focused ? reticle : null,
+        bounds ? bounds.buildButton : card,
+      );
     }
-    placeLabels(
-      labels,
-      visible,
-      focused ? reticle : null,
-      bounds ? bounds.buildButton : card,
-    );
-    for (let i = 0; i < labels.length; i++) labels[i].apply();
   }, -0.1);
   return null;
 }

@@ -310,7 +310,7 @@ const Scene = ({ onGraphicsChange, bounds }: {
             );
           })}
       {showPlanetInfoOverlay && (
-        <LabelLayout labels={labels.ordered} bounds={bounds} focused={!!activeUpper} />
+        <LabelLayout labels={labels.all} bounds={bounds} focused={!!activeUpper} />
       )}
     </WebGLCanvas>
   );

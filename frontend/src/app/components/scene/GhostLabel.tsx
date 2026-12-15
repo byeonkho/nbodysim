@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, type RefObject } from "react";
+import { labelTransform } from "@/app/utils/labelLayout";
 import type { SceneLabel } from "./LabelLayout";
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
@@ -30,7 +31,7 @@ import { computeOrbitalElements } from "@/app/utils/orbitalElements";
 import { worldRadius, worldDistanceFromParent } from "@/app/utils/scalePipeline";
 import { BODY_DISPLAY, toBodyKey } from "@/app/constants/BodyVisuals";
 
-// Two-line ghost label near each non-active body: NAME (uppercase, wide
+// Two-line ghost label above each non-active body: NAME (uppercase, wide
 // tracking) + AU sub. Position updates per frame; AU text updates every
 // ~0.5s at 60fps to avoid pointless DOM thrashing on slow-moving outer
 // planets.
@@ -189,7 +190,7 @@ export function GhostLabel({
       );
     }
 
-    label.track(groupRef.current.position, isHovered);
+    label.position.copy(groupRef.current.position);
 
     // When hover turns on, force the throttled block to run this frame so the
     // expanded label populates immediately instead of after up to ~0.5s.
@@ -279,6 +280,7 @@ export function GhostLabel({
           data-scene-label={upperName}
           className="w-max text-center font-medium uppercase"
           style={{
+            transform: labelTransform,
             visibility: "hidden",
             textShadow: "0 1px 3px #000, 0 0 6px #000",
             whiteSpace: "nowrap",

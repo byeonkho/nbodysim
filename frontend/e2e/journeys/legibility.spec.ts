@@ -38,36 +38,55 @@ async function start(j: Journey) {
   return { desktop, press, button, track, seek, full };
 }
 
-async function checkLabels(page: Page) {
-  await expect
-    .poll(() =>
-      page.locator("[data-scene-label]").evaluateAll((nodes) => {
-        const visible = nodes.filter(
-          (n) =>
-            getComputedStyle(n).visibility === "visible" &&
-            n.getClientRects().length,
-        );
-        for (const name of ["EARTH", "MOON"]) {
-          if (!visible.some((n) => n.getAttribute("data-scene-label") === name))
-            return "missing " + name;
-        }
-        const boxes = visible.map((n) => n.getBoundingClientRect());
-        for (const [i, a] of boxes.entries()) {
-          for (const b of boxes.slice(i + 1)) {
-            if (
-              a.left < b.right &&
-              b.left < a.right &&
-              a.top < b.bottom &&
-              b.top < a.bottom
-            )
-              return "overlap";
-          }
-        }
-        return "clear";
-      }),
-    )
-    .toBe("clear");
+// The Html wrapper projects the body's center. Measure the bottom of the
+// text relative to that moving point, including when two names overlap.
+async function checkAnchors(frames: number) {
+  const required =
+    frames > 1
+      ? ["SUN", "MERCURY", "VENUS", "EARTH", "MOON"]
+      : ["EARTH", "MOON"];
+  for (let i = 0; i < frames; i++) {
+    await new Promise<void>((done) => requestAnimationFrame(() => done()));
+    const missing = new Set(required);
+    for (const label of document.querySelectorAll("[data-scene-label]")) {
+      if (
+        getComputedStyle(label).visibility !== "visible" ||
+        !label.getClientRects().length
+      )
+        continue;
+      const name = label.getAttribute("data-scene-label")!;
+      missing.delete(name);
+      const anchor = label.parentElement!.getBoundingClientRect();
+      const rect = label.getBoundingClientRect();
+      if (
+        Math.abs(rect.left + rect.width / 2 - anchor.x) > 1 ||
+        Math.abs(anchor.y - rect.bottom - 34) > 1
+      )
+        return name + " moved off anchor";
+    }
+    if (missing.size) return "missing " + [...missing].join(", ");
+  }
+  return "anchored";
 }
+
+async function checkLabels(page: Page) {
+  await expect.poll(() => page.evaluate(checkAnchors, 1)).toBe("anchored");
+}
+
+journey("Body labels stay above their bodies during playback", async (j) => {
+  const { page } = j;
+  const { press, button, full } = await start(j);
+  await full();
+  await checkLabels(page);
+  const index = () => page.evaluate(() => window.__playback!()!.index);
+  const initial = await index();
+  await press(button("Play"));
+  expect(await page.evaluate(checkAnchors, 30)).toBe("anchored");
+  expect(await index()).toBeGreaterThan(initial);
+  await j.screenshot("moving");
+  await j.expectCanvasPainted();
+  j.expectNoRequest("POST", /\/api\/simulation\//);
+});
 
 async function checkFocus(page: Page) {
   const ring = page.getByTestId("focus-reticle");
@@ -97,7 +116,7 @@ async function checkFocus(page: Page) {
     .toBe(true);
 }
 
-journey("Body labels and event choices stay separate", async (j) => {
+journey("Body labels stay anchored and event choices stay separate", async (j) => {
   const { page } = j;
   const { desktop, button, press, seek, track, full } = await start(j);
   await j.expectCanvasPainted();

@@ -1,57 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { placeLabels } from "./labelLayout";
+import { labelFits } from "./labelLayout";
 
 const bounds = { left: 0, top: 40, right: 320, bottom: 350 };
-function box(x = 160, y = 180) {
-  return {
-    x,
-    y,
-    width: 56,
-    height: 30,
-    left: 0,
-    top: 0,
-    placement: -1,
-    hovered: false,
-  };
-}
 
-describe("screen label layout", () => {
-  it("separates Earth and the Moon even when projected on the same pixel", () => {
-    const pair = [box(), box()];
-    placeLabels(pair, bounds, null);
-    expect(pair.map((b) => b.placement)).toEqual([0, 1]);
-    expect(pair[0].top + pair[0].height).toBeLessThan(pair[1].top);
+describe("fixed label visibility", () => {
+  it("checks the top edge as hover details grow upward", () => {
+    expect(labelFits(160, 108, 56, 30, bounds, null)).toBe(true);
+    expect(labelFits(160, 108, 56, 31, bounds, null)).toBe(false);
   });
-  it("keeps a hovered label visible and restores hidden neighbors after panning", () => {
-    const dense = [box(), box(), box(), box(), box()];
-    dense[4].hovered = true;
-    placeLabels(dense, bounds, null);
-    expect(dense[4].placement).toBe(0);
-    expect(dense[3].placement).toBe(-1);
-    dense[3].x = 36;
-    placeLabels(dense, bounds, null);
-    expect(dense[3].placement).toBe(0);
+
+  it("keeps the label inside the rail and dock even when the body leaves view", () => {
+    expect(labelFits(31, 180, 56, 30, bounds, null)).toBe(false);
+    expect(labelFits(289, 180, 56, 30, bounds, null)).toBe(false);
+    expect(labelFits(160, 351, 56, 30, bounds, null)).toBe(false);
   });
-  it("keeps a label in place as another body crosses its text", () => {
-    const target = box();
-    const crossing = box(80, 140);
-    const labels = [target, crossing];
-    for (const x of [80, 126, 160, 194, 240]) {
-      crossing.x = x;
-      placeLabels(labels, bounds, null);
-      expect(target.placement).toBe(0);
-      expect(crossing.placement).toBe(0);
-    }
-  });
-  it("respects the rail, detail panel and reticle", () => {
-    const labels = [box(32, 49), box(160, 341), box(36, 355), box()];
-    placeLabels(labels, bounds, {
-      left: 120,
-      right: 180,
-      top: 140,
-      bottom: 250,
-    });
-    expect(labels.map((b) => b.placement).slice(0, 3)).toEqual([1, 0, -1]);
-    expect(labels[3].placement).toBe(2);
+
+  it("hides text behind the reticle or a control without moving it to another side", () => {
+    const panel = { left: 120, right: 210, top: 140, bottom: 250 };
+    expect(labelFits(160, 180, 56, 30, bounds, panel)).toBe(false);
+    expect(labelFits(160, 180, 56, 30, bounds, null, panel)).toBe(false);
+    expect(labelFits(160, 174, 56, 30, bounds, null, panel)).toBe(true);
   });
 });

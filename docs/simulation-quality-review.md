@@ -98,7 +98,7 @@ Local verification passed 473 frontend tests, the production build, lint, TypeSc
 
 ### Phase 4 results
 
-- [Label placement](../frontend/src/app/utils/labelLayout.ts) tries nearby positions before hiding a crowded label. Hover, Earth and Moon get priority. [Tests](../frontend/src/app/utils/labelLayout.test.ts) cover coincident centers and labels returning after a change in view.
+- The original four-way label layout made names jump during playback. [Labels](../frontend/src/app/utils/labelLayout.ts) now stay 34 CSS pixels above their bodies, even when names overlap. [Visibility tests](../frontend/src/app/utils/labelLayout.test.ts) cover control clearance, and the [playback check](../frontend/e2e/journeys/legibility.spec.ts) measures the offset on consecutive frames.
 - The mobile rail displays each body’s name. The UTC day stays visible during seeking. The camera centers the selected body in the space left by the inspector. On short landscape screens the inspector moves beside the scene and the collapsed dock shrinks from 156 to 92 CSS pixels before safe-area padding.
 - A single dot seeks immediately. A numbered group opens a list of individual events. The [marker tests](../frontend/src/app/utils/markerLayout.test.ts) cover target spacing at both endpoints and preservation of fractional positions. Marker choices and event messages share the playback clock’s saved UTC date.
 
