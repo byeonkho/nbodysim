@@ -11,6 +11,7 @@ Reviewed 15 December 2026 at `d4776d4`. The numbers below are a baseline for exi
 | 5 | Medium | Guided exploration | Verified locally |
 | 6 | High | Cross-feature regression and consistency | Verified locally |
 | 7 | High | Reference reliability and interaction edge cases | Verified locally |
+| 8 | High | Interface resilience and consistency | In progress |
 
 Update the status and record verification evidence as each phase lands. Keep the baseline for comparison.
 
@@ -163,3 +164,16 @@ The review at `fabf82e` found six remaining issues.
 - The [interaction checks](../frontend/e2e/journeys/interaction-edges.spec.ts) switch to Gas giants + moons during the frame lesson and continue with Jupiter. They check labels against the expanded dock and Build button in portrait and landscape. During the gesture lesson, the center and upper third of the scene accept input at 568 × 320, 640 × 360 and 844 × 390.
 
 Local verification passed the production build, lint, TypeScript, 497 frontend tests and all 52 applicable Chromium and WebKit journeys with two workers. The suite skipped 26 viewport combinations by design. Screenshots confirmed the restored comparison, resumed tour, mobile label clearance and landscape lesson placement. Physical phone gestures and cutout clearance remain unverified.
+
+## Phase 8. Interface resilience and consistency
+
+The combined review at `1036b81` found six issues in existing controls.
+
+1. Keep the simulation usable when browser storage is unavailable or full. Skipping the mobile tour could trigger the error screen and a desktop frame change could fail.
+2. Keep the expanded event log clear of Frame on short desktop screens. At 1280 × 600 the log intercepted the highlighted control.
+3. Preserve the desktop camera choice through changes in viewport width. Crossing from 1280 to 1279 pixels and back saved Free over Top.
+4. Keep the canvas accessible during the gesture lesson even when visitors use the expanded controls on a 568 × 320 phone.
+5. Describe the 200-entry event history accurately, remove the inactive “view all” affordance and support keyboard activation of seekable rows.
+6. Explain the J2000 day count. The default clip already reads T+8,921 days at the first snapshot.
+
+**Acceptance.** Repeat the storage, resizing, tour and dock scenarios in the browser. Verify keyboard seeking, event history limits and the time explanation. Check desktop and mobile screenshots and rerun the frontend regression suite.
