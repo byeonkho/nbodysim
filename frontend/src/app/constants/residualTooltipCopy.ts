@@ -9,7 +9,7 @@
 // dt, ΔE, etc.) in the body, no em-dashes.
 
 export const RESIDUAL_CONCEPT_COPY =
-  "This measures how much the system’s energy has changed since the start. It counts bodies that pull on each other. Some small moons and asteroids are left out. Even a tiny change can hide a large position error. Turn on Drift to compare a planet’s position with reference data.";
+  "This measures how much the system’s energy has changed since the start or the last merger. It counts bodies that pull on each other. Some small moons and asteroids are left out. Even a tiny change can hide a large position error. Turn on Drift to compare a planet’s position with reference data.";
 
 export const AVG_STEP_COPY = `The smart integrator decides for itself how big each step should be. Big leaps when things are easy, small careful ones when planets get close. This is the average leap size for the most recent slice of the simulation. Smaller leaps mean the math is working harder right now.`;
 

@@ -114,3 +114,84 @@ journey("Customized gravity presets use live simulation chunks", async (j) => {
   await j.screenshot("binary-live");
   j.expectNoRequest("GET", /clip-binary-suns/);
 });
+
+journey("Merge on contact follows the timeline", async (j) => {
+  const { page } = j;
+  const { press, button, desktop, builder, system, open, run, read } =
+    await setup(j);
+  const toggle = builder.getByRole("switch", { name: "Merge on contact" });
+  await open();
+  await system.selectOption("three-body");
+  await expect(toggle).not.toBeChecked();
+  await press(toggle);
+  await expect(toggle).toBeChecked();
+  await j.screenshot("enabled");
+  await run();
+  await j.waitForRequest("POST", /\/initialize$/, 200);
+  await j.waitForRequest("POST", /\/chunk$/, 200);
+  await press(button("Pause"));
+  await expect.poll(async () => (await read()).total).toBe(577);
+  const track = page.getByTestId(
+    desktop ? "desktop-scrubber" : "mobile-scrubber",
+  );
+  const seek = async (fraction: number) => {
+    const position = {
+      x: Math.floor((await track.boundingBox())!.width * fraction),
+      y: 23,
+    };
+    if (desktop) await track.click({ position });
+    else await track.tap({ position });
+  };
+  await seek(0.42);
+  await expect(button("Star B")).toBeVisible();
+  await j.screenshot("before");
+  if (desktop) await press(button("Star B"));
+  await seek(0.8);
+  await expect.poll(async () => (await j.sceneStats()).bodyCount).toBe(2);
+  await expect(button("Star B")).toHaveCount(0);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Star B merged into Star C" }),
+  ).toBeVisible();
+  if (desktop) {
+    await expect(button("Star C")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("9 Suns", { exact: true })).toBeVisible();
+  }
+  await j.expectCanvasPainted();
+  await j.screenshot("merged");
+  await press(button("Open system map"));
+  await expect(page.locator("[data-map-body]")).toHaveCount(2);
+  await j.screenshot("map");
+  await press(button("Close system map"));
+  await press(button("Play"));
+  await expect.poll(async () => (await j.sceneStats()).bodyCount).toBe(1);
+  await expect(
+    page.getByRole("status").filter({ hasText: "Star A merged into Star C" }),
+  ).toBeVisible();
+  if (desktop)
+    await expect(page.getByText("12 Suns", { exact: true })).toBeVisible();
+  await j.screenshot("complete");
+  await seek(0.25);
+  await expect.poll(async () => (await j.sceneStats()).bodyCount).toBe(3);
+  await expect(button("Star B")).toBeVisible();
+  if (desktop)
+    await expect(page.getByText("5 Suns", { exact: true })).toBeVisible();
+  await open();
+  await expect(toggle).toBeChecked();
+  await press(toggle);
+  await run();
+  await j.waitForRequest("GET", /clip-three-body-v4-science3.bin/, 200);
+  await expect.poll(async () => (await read()).total).toBe(3000);
+  await expect(button("Star B")).toBeVisible();
+});
+
+journey("Solar systems can enable mergers", async (j) => {
+  const { press, button, builder, open, run, read } = await setup(j);
+  await open();
+  await press(builder.getByRole("switch", { name: "Merge on contact" }));
+  await run();
+  await j.waitForRequest("POST", /\/initialize$/, 200);
+  await j.waitForRequest("POST", /\/chunk$/, 200);
+  await expect(button("Earth")).toBeVisible();
+  await expect.poll(async () => (await read()).index).toBeGreaterThan(2);
+  await j.screenshot("solar");
+});

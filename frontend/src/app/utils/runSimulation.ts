@@ -23,6 +23,7 @@ export const PRESET_TIME_UNIT: TimeUnit = "Hours";
 // Matches what SimSetupModal stores in lastSimRequest.
 export interface SimulationRequest {
   scenarioId?: string;
+  mergeOnContact?: boolean;
   celestialBodyNames: string[];
   date: string;
   frame: string;

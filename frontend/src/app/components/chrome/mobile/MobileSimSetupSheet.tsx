@@ -10,6 +10,7 @@ import {
   TIME_UNITS,
   type TimeUnit,
 } from "@/app/constants/SimParams";
+import { CollisionToggle } from "../simSetup/CollisionToggle";
 import { PlaybackQualityPicker } from "@/app/components/chrome/PlaybackQualityPicker";
 import {
   SystemPicker,
@@ -111,6 +112,8 @@ export function MobileSimSetupSheet({
     setSelection,
     scenario,
     setScenario,
+    mergeOnContact,
+    setMergeOnContact,
     bodyCount,
     epoch,
     setEpoch,
@@ -197,6 +200,7 @@ export function MobileSimSetupSheet({
                 {scenario.description}
               </p>
             )}
+            <CollisionToggle enabled={mergeOnContact} onChange={setMergeOnContact} />
             {/* Epoch */}
             <Field
               controlId={`${formId}-epoch`}

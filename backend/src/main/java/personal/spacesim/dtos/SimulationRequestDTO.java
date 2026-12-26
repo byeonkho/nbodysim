@@ -19,5 +19,6 @@ public record SimulationRequestDTO(
         // Optional live transfer limit, including the initial sample.
         Integer maxChunkSamples,
         // Optional preset identifier. The server owns its complete initial state.
-        String scenarioId
+        String scenarioId,
+        Boolean mergeOnContact
 ) {}

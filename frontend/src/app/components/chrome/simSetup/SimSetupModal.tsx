@@ -34,6 +34,8 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
     setSelection,
     scenario,
     setScenario,
+    mergeOnContact,
+    setMergeOnContact,
     bodyCount,
     epoch,
     setEpoch,
@@ -136,6 +138,8 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
           {/* Body — two panes */}
           <div className="flex min-h-0 flex-1">
             <SimParamsPane
+              mergeOnContact={mergeOnContact}
+              onMergeChange={setMergeOnContact}
               epoch={epoch}
               epochHelp={epochHelp}
               maxStep={maxStep}

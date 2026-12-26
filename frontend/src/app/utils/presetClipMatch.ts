@@ -18,6 +18,7 @@ import type { BodyKey } from "@/app/constants/BodyVisuals";
 
 export interface ClipMatchInput {
   scenarioId?: string;
+  mergeOnContact?: boolean;
   bodyKeys: ReadonlySet<BodyKey>;
   epoch: string;
   frame: string;
@@ -35,6 +36,7 @@ export interface ClipMatchInput {
 export function matchPresetClip(
   input: ClipMatchInput,
 ): ClipPreset["id"] | null {
+  if (input.mergeOnContact) return null;
   // datetime-local omits trailing zeros. Only accept picker precision and
   // interpret both values as UTC, independent of the browser's time zone.
   if (

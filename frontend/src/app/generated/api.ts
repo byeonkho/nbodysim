@@ -67,6 +67,7 @@ export interface components {
             /** Format: int32 */
             maxChunkSamples?: number;
             scenarioId?: string;
+            mergeOnContact?: boolean;
         };
         CelestialBodyWrapper: {
             /** Format: double */

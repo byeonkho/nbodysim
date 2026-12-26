@@ -1,3 +1,5 @@
+import {applyMerger, type MergerPhase} from "../mergerHistory";
+import type { Merger } from "../middleware/parseBinaryChunk";
 import { gravityScenario } from "@/app/constants/GravityScenarios";
 import { readPreference, writePreference } from "@/app/utils/preferences";
 import {
@@ -67,6 +69,7 @@ interface SimulationMetadata {
 // `simulationMetaData` (server session details).
 export interface LastSimRequest {
   scenarioId?: string;
+  mergeOnContact?: boolean;
   celestialBodyNames: string[];
   date: string;
   frame: string;
@@ -145,6 +148,9 @@ export function readStoredDisplayFrame(): FramePreference | null {
 }
 
 interface SimulationState {
+  initialRoster?: CelestialBodyProperties[];
+  mergerHistory: MergerPhase[];
+  mergerCount: number;
   cameraResetCount: number;
   preferredFrame: FramePreference;
   availableFrames: DisplayFrame | "both";
@@ -178,6 +184,8 @@ function stylizedScale(request: LastSimRequest | null): SimulationScale {
 }
 
 const initialState: SimulationState = {
+  mergerHistory: [],
+  mergerCount: 0,
   cameraResetCount: 0,
   preferredFrame: "helio",
   availableFrames: "native",
@@ -247,7 +255,32 @@ function chooseFrame(state: SimulationState, frame: FramePreference) {
   writePreference(DISPLAY_FRAME_STORAGE_KEY, frame);
 }
 
+// The common playback tick checks only the adjacent contact boundaries.
+// Rebuild frame availability and retarget the camera only when crossing one.
+function syncRoster(state: SimulationState) {
+  const { chunkBuffer, mergerHistory, initialRoster } = state;
+  if (!chunkBuffer || !initialRoster) return;
+  const index = chunkBuffer.bufferStartTimestep + state.timeState.currentTimeStepIndex;
+  let count = state.mergerCount;
+  while (count > 0 && mergerHistory[count - 1].timeIndex > index) count--;
+  while (count < mergerHistory.length && mergerHistory[count].timeIndex <= index) {
+    const { absorbed, survivor } = mergerHistory[count++];
+    if (state.activeBodyState.activeBodyName?.toUpperCase() === absorbed.toUpperCase()) {
+      state.activeBodyState.activeBodyName = survivor;
+    }
+  }
+  if (count === state.mergerCount) return;
+  state.mergerCount = count;
+  state.hoveredBodyName = null;
+  const roster = count ? mergerHistory[count - 1].bodies : initialRoster;
+  state.simulationParameters.celestialBodyPropertiesList = roster;
+  state.availableFrames = availableFrames(roster);
+  state.simulationParameters.displayFrame = state.availableFrames === "both"
+    ? state.preferredFrame : state.availableFrames;
+}
+
 interface AppendChunkPayload {
+  mergers?: Merger[];
   bodyNames: string[];
   bodyCount: number;
   timestepCount: number;
@@ -283,6 +316,9 @@ export const simulationSlice = createSlice({
       // active session, so a resubmit preserves them while rebuilding session
       // state.
       state.chunkBuffer = null;
+      state.mergerHistory = [];
+      state.mergerCount = 0;
+      state.initialRoster = undefined;
       state.sessionExpired = false;
       state.hasReceivedFirstChunk = false;
       state.chunksAppended = 0;
@@ -375,13 +411,9 @@ export const simulationSlice = createSlice({
         );
       }
 
-      // Merge µ from the chunk header into the body properties list. µ is
-      // constant per session, but the backend ships it on every chunk to
-      // avoid a separate metadata channel — overwriting on each merge is
-      // fine and idempotent. µ=0 means "unknown" (backend missing-entry
-      // fallback) and is left undefined on the props so downstream code
-      // can detect "no µ" rather than computing nonsense from zero.
-      if (state.simulationParameters.celestialBodyPropertiesList) {
+      // The header describes the launch masses. Never overwrite the mass
+      // of a survivor on a later transfer.
+      if (!state.initialRoster && state.simulationParameters.celestialBodyPropertiesList) {
         const muMap = payload.mu;
         state.simulationParameters.celestialBodyPropertiesList =
           state.simulationParameters.celestialBodyPropertiesList.map(
@@ -401,6 +433,21 @@ export const simulationSlice = createSlice({
           );
       }
 
+      if (payload.mergers?.length) {
+        const params = state.simulationParameters;
+        state.initialRoster ??= params.celestialBodyPropertiesList;
+        const start = state.chunkBuffer.bufferStartTimestep +
+          state.chunkBuffer.totalTimesteps - payload.timestepCount;
+        for (const merger of payload.mergers) {
+          const before = state.mergerHistory.at(-1)?.bodies ?? state.initialRoster;
+          state.mergerHistory.push(applyMerger(before, payload.bodyNames, merger, start));
+        }
+        if (state.mergerHistory.length === payload.bodyCount - 1) {
+          state.pendingReleaseSessionID = params.simulationMetaData?.sessionID;
+          params.simulationMetaData = null;
+        }
+      }
+      syncRoster(state);
       state.hasReceivedFirstChunk = true;
       state.chunksAppended += 1;
       // The user may have selected reverse before the first sample existed.
@@ -423,6 +470,7 @@ export const simulationSlice = createSlice({
         const edge = playbackBoundary(state);
         if (edge === "complete" || edge === "ended") {
           state.timeState.currentTimeStepIndex = 0;
+          syncRoster(state);
         } else if (edge === "start" || edge === "earliest") {
           state.timeState.speedMultiplier = Math.abs(
             state.timeState.speedMultiplier,
@@ -459,6 +507,7 @@ export const simulationSlice = createSlice({
 
     setCurrentTimeStepIndex: (state, action: PayloadAction<number>) => {
       state.timeState.currentTimeStepIndex = action.payload;
+      syncRoster(state);
       stopAtBoundary(state);
     },
     setSpeedMultiplier: (state, action: PayloadAction<string>) => {

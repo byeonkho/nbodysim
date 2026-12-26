@@ -199,6 +199,9 @@
           },
           "scenarioId" : {
             "type" : "string"
+          },
+          "mergeOnContact" : {
+            "type" : "boolean"
           }
         }
       },

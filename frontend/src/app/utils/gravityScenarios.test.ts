@@ -64,6 +64,7 @@ describe.each(GRAVITY_SCENARIOS)("gravity preset $id", (scenario) => {
     expect(matchPresetClip(input)).toBe(scenario.id);
     const changes: Partial<ClipMatchInput>[] = [
       { scenarioId: "unknown" },
+      { mergeOnContact: true },
       { frame: DEFAULT_FRAME },
       { integrator: PRESET_INTEGRATOR },
       { epoch: "2024-06-06T00:00" },

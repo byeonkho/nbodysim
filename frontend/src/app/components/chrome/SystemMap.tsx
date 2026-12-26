@@ -1,7 +1,7 @@
 "use client";
 
 import { modelBody } from "@/app/constants/GravityScenarios";
-import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ChevronDown, RotateCcw, X } from "lucide-react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import {
@@ -16,6 +16,7 @@ import {
   resetCamera,
   selectActiveBodyName,
   selectChunkBuffer,
+  selectCelestialBodyPropertiesList,
   selectDisplayFrame,
   selectIsBodyActive,
   setActiveBody,
@@ -41,12 +42,19 @@ function colorOf(name: string) {
 export function SystemMap() {
   const buffer = useSelector(selectChunkBuffer);
   const frame = useSelector(selectDisplayFrame);
+  const roster = useSelector(selectCelestialBodyPropertiesList);
+  const names = useMemo(() => {
+    if (!buffer || buffer.bodyCount === roster.length) return buffer?.bodyNames ?? [];
+    const visible = new Set(roster.map(b => b.name?.toUpperCase()));
+    return buffer.bodyNames.filter(name => visible.has(name.toUpperCase()));
+  }, [buffer, roster]);
   if (!buffer?.totalTimesteps)
     return <p className="p-3 text-xs text-dim">Waiting for positions…</p>;
 
   return (
     <MapPanel
-      key={frame + buffer.bodyNames.join(",")}
+      key={frame + names.join(",")}
+      names={names}
       frame={frame}
       buffer={buffer}
     />
@@ -54,9 +62,11 @@ export function SystemMap() {
 }
 
 function MapPanel({
+  names,
   buffer,
   frame,
 }: {
+  names: string[];
   buffer: ChunkBuffer;
   frame: DisplayFrame;
 }) {
@@ -64,7 +74,6 @@ function MapPanel({
   const dispatch = useDispatch();
   const activeName = useSelector(selectActiveBodyName);
   const following = useSelector(selectIsBodyActive);
-  const names = buffer.bodyNames;
   const included = new Set(names.map((name) => name.trim().toUpperCase()));
   const active = following
     ? names.findIndex(
@@ -112,7 +121,7 @@ function MapPanel({
   // Keep static SVG and keyboard controls out of playback reconciliation.
   // One projection per visible map at 10 Hz, no work while paused between seeks.
   useLayoutEffect(() => {
-    const map = createMapProjection(buffer);
+    const map = createMapProjection(buffer, names);
     projection.current = map;
     let lastIndex = -1;
     const draw = () => {
@@ -138,7 +147,7 @@ function MapPanel({
     draw();
     const id = window.setInterval(draw, 100);
     return () => window.clearInterval(id);
-  }, [store, buffer, frame, active, choosing]);
+  }, [store, buffer, frame, active, choosing, names]);
 
   useLayoutEffect(() => {
     if (choices.length) close.current?.focus({ preventScroll: true });

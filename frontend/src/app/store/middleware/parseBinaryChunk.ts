@@ -53,6 +53,57 @@
 // through every consumer.
 
 export const WIRE_FORMAT_VERSION = 4;
+const MERGER_VERSION = 5;
+
+export interface Merger {
+  sample: number;
+  survivor: number;
+  absorbed: number;
+  mu: number;
+  radius: number;
+}
+
+// V5 preserves the V4 planes, then appends a uint16 count and 24 bytes per
+// contact. A body can be retired only once, in chronological order.
+function readMergers(
+  view: DataView,
+  offset: number,
+  n: number,
+  samples: number,
+) {
+  const count = view.getUint16(offset, true);
+  offset += 2;
+  if (!count || count >= n || view.byteLength !== offset + count * 24)
+    throw new RangeError("Invalid merger table length");
+  const retired = new Set<number>();
+  const result: Merger[] = [];
+  let previous = 0;
+  for (let i = 0; i < count; i++, offset += 24) {
+    const sample = view.getUint32(offset, true);
+    const survivor = view.getUint16(offset + 4, true);
+    const absorbed = view.getUint16(offset + 6, true);
+    const mu = view.getFloat64(offset + 8, true);
+    const radius = view.getFloat64(offset + 16, true);
+    if (
+      sample < previous ||
+      sample >= samples ||
+      survivor >= n ||
+      absorbed >= n ||
+      survivor === absorbed ||
+      retired.has(survivor) ||
+      retired.has(absorbed) ||
+      !Number.isFinite(mu) ||
+      mu <= 0 ||
+      !Number.isFinite(radius) ||
+      radius <= 0
+    )
+      throw new RangeError("Invalid merger record");
+    result.push({ sample, survivor, absorbed, mu, radius });
+    previous = sample;
+    retired.add(absorbed);
+  }
+  return result;
+}
 
 export interface CelestialBody {
   name: string;
@@ -73,6 +124,7 @@ export interface ParsedChunk {
 }
 
 export interface ParsedChunkTypedArrays {
+  mergers?: Merger[];
   bodyNames: string[];
   bodyCount: number;
   timestepCount: number;
@@ -111,7 +163,7 @@ function parseHeader(view: DataView, bytes: Uint8Array): ParsedHeader {
 
   const version = view.getUint8(offset);
   offset += 1;
-  if (version !== WIRE_FORMAT_VERSION) {
+  if (version !== WIRE_FORMAT_VERSION && version !== MERGER_VERSION) {
     throw new Error(
       `Unsupported chunk wire format version ${version} (expected ${WIRE_FORMAT_VERSION})`,
     );
@@ -194,6 +246,7 @@ export function parseBinaryChunkToTypedArrays(
   const deltaERelative = new Float32Array(timestepCount);
 
   if (timestepCount === 0) {
+    if (bytes[0] === MERGER_VERSION) throw new RangeError("Empty merger chunk");
     return {
       bodyNames,
       bodyCount,
@@ -293,6 +346,9 @@ export function parseBinaryChunkToTypedArrays(
   }
 
   return {
+    ...(bytes[0] === MERGER_VERSION && {
+      mergers: readMergers(view, offset, bodyCount, timestepCount),
+    }),
     bodyNames,
     bodyCount,
     timestepCount,

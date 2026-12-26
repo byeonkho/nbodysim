@@ -1,7 +1,7 @@
 import { toTitleCase } from "./helpers";
 import type { EventSeverity } from "@/app/store/slices/EventLogSlice";
 
-export type EventType = "closestApproach" | "perihelion" | "aphelion";
+export type EventType = "merger" | "closestApproach" | "perihelion" | "aphelion";
 
 export interface DetectedEvent {
   type: EventType;

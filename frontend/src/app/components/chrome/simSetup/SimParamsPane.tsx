@@ -1,3 +1,4 @@
+import { CollisionToggle } from "./CollisionToggle";
 import { SYSTEM_FRAME } from "@/app/constants/GravityScenarios";
 import { EpochInput } from "@/app/components/chrome/simSetup/EpochInput";
 import { useId } from "react";
@@ -24,6 +25,8 @@ export function SimParamsPane({
   epoch,
   epochHelp,
   maxStep,
+  mergeOnContact,
+  onMergeChange,
   onEpoch,
   frame,
   onFrame,
@@ -34,6 +37,8 @@ export function SimParamsPane({
   fidelityBucket,
   onFidelity,
 }: {
+  mergeOnContact: boolean;
+  onMergeChange: (enabled: boolean) => void;
   epoch: string;
   epochHelp: string;
   maxStep: string;
@@ -51,8 +56,9 @@ export function SimParamsPane({
   return (
     <div
       className="w-[372px] shrink-0 overflow-y-auto border-r border-white/[0.06]"
-      style={{ padding: "22px 24px" }}
+      style={{ padding: "15px 24px" }}
     >
+      <CollisionToggle enabled={mergeOnContact} onChange={onMergeChange} />
       <MField controlId={`${formId}-epoch`} label="Epoch" tooltip={epochHelp}>
         <EpochInput id={`${formId}-epoch`} value={epoch} onChange={onEpoch} />
       </MField>
@@ -150,7 +156,7 @@ function MField({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mb-4">
+    <div className="mb-3">
       <div className="eyebrow mb-[7px] flex items-center gap-1.5 px-0.5">
         {controlId ? (
           <label htmlFor={controlId}>{label}</label>
@@ -163,7 +169,7 @@ function MField({
       </div>
       <div
         style={{
-          padding: "10px 13px",
+          padding: "8px 13px",
           borderRadius: 10,
           border: highlight
             ? "1px solid rgba(164,168,255,0.32)"

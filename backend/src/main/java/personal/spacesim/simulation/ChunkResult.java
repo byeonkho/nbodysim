@@ -24,5 +24,11 @@ import java.util.Map;
 public record ChunkResult(
         Map<AbsoluteDate, List<CelestialBodySnapshot>> snapshots,
         Map<AbsoluteDate, Double> deltaERelative,
-        Dp853Telemetry telemetry
-) {}
+        Dp853Telemetry telemetry,
+        List<Merger> mergers
+) {
+    public ChunkResult(Map<AbsoluteDate, List<CelestialBodySnapshot>> snapshots,
+                       Map<AbsoluteDate, Double> deltaERelative, Dp853Telemetry telemetry) {
+        this(snapshots, deltaERelative, telemetry, List.of());
+    }
+}

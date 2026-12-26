@@ -76,3 +76,8 @@ describe("matchPresetClip", () => {
     expect(matchPresetClip(input({ fidelityBucket: "medium" }))).toBeNull();
   });
 });
+
+it("uses live physics for contact mode even with the default solar selection", () => {
+  expect(matchPresetClip(input({ mergeOnContact: true }))).toBeNull();
+  expect(matchPresetClip(input({ mergeOnContact: false }))).toBe(DEFAULT_CLIP_ID);
+});

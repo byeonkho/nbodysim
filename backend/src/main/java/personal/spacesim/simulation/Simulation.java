@@ -156,13 +156,28 @@ public class Simulation {
     private final int sunIndex;
 
     /**
-     * Total mechanical energy of the system at {@link #simStartDate},
-     * computed once at construction. Used as the denominator in
+     * Total mechanical energy at launch or immediately after the last merger. Used as the denominator in
      * per-emission ΔE/E₀. Guard against |e0| ≈ 0 in readers (physically
      * impossible for any bound system but worth defending against
      * synthetic test inputs).
      */
-    private final double e0;
+    private double e0;
+    private CollisionSystem collisions;
+    private int integrationCalls;
+
+    public void enableMergers() {
+        if (hasEmittedInitialFrame || collisions != null) throw new IllegalStateException("Session already started");
+        collisions = new CollisionSystem(celestialBodies, massiveCount);
+        resolveContacts();
+    }
+
+    private void resolveContacts() {
+        if (collisions.resolve(currentStateBuffer, effectiveStepSeconds, derivatives)) {
+            // An inelastic merger changes mechanical energy. Track numerical
+            // drift from the start of each uninterrupted gravitational run.
+            e0 = derivatives.totalEnergy(currentStateBuffer);
+        }
+    }
 
     /**
      * Number of leading massive bodies in {@link #celestialBodies}. The
@@ -266,7 +281,7 @@ public class Simulation {
     }
 
     /**
-     * Captured at the top of {@link #update()} so the substep handler can
+     * Captured at the top of {@link #update(double)} so the substep handler can
      * map Hipparchus's per-step relative times back into absolute dates.
      */
     private AbsoluteDate stepStartDate;
@@ -319,8 +334,8 @@ public class Simulation {
         stepsPerChunk = Math.min(NOMINAL_STEPS, steps);
     }
 
-    private void update() {
-        double deltaTimeSeconds = effectiveStepSeconds;
+    private void update(double deltaTimeSeconds) {
+        integrationCalls++;
         stepStartDate = simCurrentDate;
         simCurrentDate = simCurrentDate.shiftedBy(deltaTimeSeconds);
 
@@ -333,12 +348,25 @@ public class Simulation {
         nextStateBuffer = tmp;
     }
 
+    private void advanceWithContact(AbsoluteDate end) {
+        double remaining;
+        while ((remaining = end.durationFrom(simCurrentDate)) > 1e-8) {
+            double dt = Math.min(remaining, collisions.stepLimit());
+            if (!(dt > 0)) throw new IllegalStateException("Invalid collision step");
+            update(dt);
+            resolveContacts();
+        }
+        simCurrentDate = end;
+    }
+
     public ChunkResult run() {
         long startTime = System.nanoTime();
         Map<AbsoluteDate, List<CelestialBodySnapshot>> results = new LinkedHashMap<>();
         Map<AbsoluteDate, Double> deltaE = new LinkedHashMap<>();
 
         // Reset per-chunk DP853 telemetry counters.
+        List<Merger> mergers = collisions == null ? List.of() : new ArrayList<>();
+        integrationCalls = 0;
         acceptedSubstepCount = 0;
         acceptedSubstepDurationSeconds = 0.0;
         long evalCountAtStart = integrator.getEvaluationCount();
@@ -357,6 +385,9 @@ public class Simulation {
             acceptedSubstepCount++;
             acceptedSubstepDurationSeconds += (currTimeSec - prevTimeSec);
 
+            // In contact mode we integrate up to each sample and resolve
+            // collisions before publishing it. Never interpolate across a merge.
+            if (collisions != null) return;
             while (nextEmitTarget != null) {
                 double targetRelTime = nextEmitTarget.durationFrom(stepStartDate);
                 // Strictly past the substep's window — wait for a later
@@ -380,6 +411,7 @@ public class Simulation {
         try {
             // Initial frame is always kept (step 0). Only on the first chunk.
             if (!hasEmittedInitialFrame) {
+                if (collisions != null) collisions.publish(0, mergers);
                 results.put(simCurrentDate, snapshotFromState(currentStateBuffer));
                 deltaE.put(simCurrentDate, computeDeltaE(currentStateBuffer));
                 hasEmittedInitialFrame = true;
@@ -392,15 +424,26 @@ public class Simulation {
 
             int currentTimeStep = 0;
             while (currentTimeStep < stepsPerChunk) {
-                update();
+                if (collisions == null) {
+                    update(effectiveStepSeconds);
+                } else {
+                    AbsoluteDate end = simCurrentDate.shiftedBy(effectiveStepSeconds);
+                    while (isAdaptiveIntegrator && nextEmitTarget.durationFrom(end) <= 1e-8) {
+                        advanceWithContact(nextEmitTarget);
+                        collisions.publish(results.size(), mergers);
+                        results.put(nextEmitTarget, snapshotFromState(currentStateBuffer));
+                        deltaE.put(nextEmitTarget, computeDeltaE(currentStateBuffer));
+                        nextEmitTarget = simStartDate.shiftedBy(++adaptiveEmitCount * targetGapSeconds);
+                    }
+                    advanceWithContact(end);
+                }
                 globalStepCount++;
 
-                // Fixed-step path: keyframesPerKept thinning. The adaptive
-                // path is driven entirely by the substep handler above —
-                // no external-boundary check needed because t==dt substeps
-                // are no longer suppressed.
+                // Fixed-step thinning is based on outer steps. Contact
+                // subdivisions do not change the time grid.
                 if (!isAdaptiveIntegrator
                         && globalStepCount >= nextKeptAtStep) {
+                    if (collisions != null) collisions.publish(results.size(), mergers);
                     results.put(simCurrentDate, snapshotFromState(currentStateBuffer));
                     deltaE.put(simCurrentDate, computeDeltaE(currentStateBuffer));
                     nextKeptAtStep += keyframesPerKept;
@@ -424,7 +467,7 @@ public class Simulation {
         if (isAdaptiveIntegrator && acceptedSubstepCount > 0) {
             long evalsThisChunk = integrator.getEvaluationCount() - evalCountAtStart;
             double estimatedAttempts =
-                    estimateDp853Attempts(evalsThisChunk, stepsPerChunk);
+                    estimateDp853Attempts(evalsThisChunk, integrationCalls);
             double acceptRate = estimatedAttempts > 0
                     ? Math.min(1.0, acceptedSubstepCount / estimatedAttempts)
                     : 1.0;
@@ -432,7 +475,7 @@ public class Simulation {
             telemetry = new Dp853Telemetry(avgStep, acceptRate);
         }
 
-        return new ChunkResult(results, deltaE, telemetry);
+        return new ChunkResult(results, deltaE, telemetry, mergers);
     }
 
     /**
@@ -480,7 +523,7 @@ public class Simulation {
         double sunX = 0, sunY = 0, sunZ = 0;
         double sunVx = 0, sunVy = 0, sunVz = 0;
         if (sunIndex >= 0) {
-            int sunBase = sunIndex * COORDS_PER_BODY;
+            int sunBase = snapshotSlot(sunIndex) * COORDS_PER_BODY;
             sunX  = data[sunBase];
             sunY  = data[sunBase + 1];
             sunZ  = data[sunBase + 2];
@@ -492,7 +535,7 @@ public class Simulation {
         int n = celestialBodies.size();
         List<CelestialBodySnapshot> copy = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
-            int base = i * COORDS_PER_BODY;
+            int base = snapshotSlot(i) * COORDS_PER_BODY;
             copy.add(new CelestialBodySnapshot(
                     celestialBodies.get(i).getName(),
                     new org.hipparchus.geometry.euclidean.threed.Vector3D(
@@ -506,6 +549,10 @@ public class Simulation {
             ));
         }
         return copy;
+    }
+
+    private int snapshotSlot(int i) {
+        return collisions == null ? i : collisions.owner(i);
     }
 
     private double convertTimeStep(String timeStepUnit) {

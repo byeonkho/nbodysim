@@ -433,3 +433,51 @@ it("pauses reverse playback when the first live chunk arrives at the start", () 
   expect(state.timeState.speedMultiplier).toBe(1);
   expect(state.timeState.isPaused).toBe(false);
 });
+
+it("applies prefetched contacts at playback time and restores earlier masses, focus targets and frames", () => {
+  let s = simulationReducer(
+    init(),
+    loadSimulation({
+      ...newParams("impact"),
+      celestialBodyPropertiesList: [
+        { name: "Sun", mass: 100, mu: 100 },
+        { name: "Earth", mass: 1, mu: 1, orbitingBody: "Sun" },
+        { name: "Moon", mu: 0.1, orbitingBody: "EARTH" },
+      ],
+    }),
+  );
+  const chunk = {
+    ...dummyChunkPayload(5),
+    bodyCount: 3,
+    bodyNames: ["Sun", "Earth", "Moon"],
+    mu: { Sun: 100, Earth: 1, Moon: 0.1 },
+    positions: new Float64Array(90),
+  };
+  s = simulationReducer(s, appendChunkToBuffer(chunk));
+  s = simulationReducer(s, setActiveBody("Earth"));
+  s = simulationReducer(
+    s,
+    appendChunkToBuffer({
+      ...chunk,
+      mergers: [{ sample: 2, survivor: 0, absorbed: 1, mu: 101, radius: 9 }],
+    }),
+  );
+  const roster = () => s.simulationParameters.celestialBodyPropertiesList;
+  expect(roster()).toHaveLength(3);
+  s = simulationReducer(s, setCurrentTimeStepIndex(6.99));
+  expect(s.activeBodyState.activeBodyName).toBe("Earth");
+  s = simulationReducer(s, setCurrentTimeStepIndex(7));
+  expect(s.activeBodyState.activeBodyName).toBe("Sun");
+  expect(s.availableFrames).toBe("helio");
+  expect(roster()).toHaveLength(2);
+  expect(roster()[1]).toMatchObject({ orbitingBody: "Sun", orbitalMu: 101.1 });
+  s = simulationReducer(s, appendChunkToBuffer(chunk));
+  expect(roster()[0]).toMatchObject({ mass: 101, mu: 101, radius: 9 });
+  s = simulationReducer(s, setCurrentTimeStepIndex(1));
+  expect(s.availableFrames).toBe("both");
+  expect(roster()[0]).toMatchObject({ mass: 100, mu: 100 });
+  expect(roster()[1].name).toBe("Earth");
+  s = simulationReducer(s, loadSimulation(newParams("fresh")));
+  expect(s.mergerHistory).toHaveLength(0);
+  expect(s.initialRoster).toBeUndefined();
+});

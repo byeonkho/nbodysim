@@ -30,6 +30,9 @@ export function ModelOrbitPath({
   const chunks = useSelector(
     (state: RootState) => state.simulation.chunksAppended,
   );
+  const history = useSelector(
+    (state: RootState) => state.simulation.mergerHistory,
+  );
   const { preset } = useSelector(selectSimulationScale);
   // Nearly coincident paths in the Trojan system compound the line opacity.
   const trojans = useSelector(selectLastSimRequest)?.scenarioId === "trojans";
@@ -39,13 +42,16 @@ export function ModelOrbitPath({
       (name) => name.toUpperCase() === bodyName.toUpperCase(),
     );
     if (index < 0) return null;
-    const count = Math.min(4096, buffer.totalTimesteps);
+    const end = history.find((event) => event.absorbed === bodyName);
+    const length = end
+      ? end.timeIndex - buffer.bufferStartTimestep + 1
+      : buffer.totalTimesteps;
+    if (length < 2) return null;
+    const count = Math.min(4096, length);
     const positions = new Float32Array(count * 3);
     const point = new Vector3();
     for (let i = 0; i < count; i++) {
-      const sample = Math.round(
-        (i * (buffer.totalTimesteps - 1)) / (count - 1),
-      );
+      const sample = Math.round((i * (length - 1)) / (count - 1));
       readBodyPositionInto(point, buffer, sample, index);
       writeBodyWorldPositionToArrayWithPreset(positions, i * 3, point, preset);
     }
@@ -58,7 +64,7 @@ export function ModelOrbitPath({
       depthWrite: false,
     });
     return new Line(geometry, material);
-  }, [buffer, chunks, bodyName, preset, color, trojans]);
+  }, [buffer, chunks, bodyName, preset, color, trojans, history]);
   useEffect(
     () => () => {
       line?.geometry.dispose();

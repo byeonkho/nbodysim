@@ -1,3 +1,4 @@
+import type { Merger } from "@/app/store/middleware/parseBinaryChunk";
 import { MOON_PARENT_OF } from "@/app/constants/BodyCatalog";
 import type { BodyKey } from "@/app/constants/BodyVisuals";
 import { Vector3 } from "three";
@@ -46,6 +47,7 @@ interface PairTrendState {
 }
 
 export interface ScannerChunkPayload {
+  mergers?: Merger[];
   bodyNames: string[];
   bodyCount: number;
   timestepCount: number;
@@ -80,7 +82,22 @@ export class NotableEventStreamScanner {
       }
 
       const events: DetectedEvent[] = [];
+      let index = 0;
       for (let sample = 0; sample < chunk.timestepCount; sample++) {
+        while (chunk.mergers?.[index]?.sample === sample) {
+          const { absorbed, survivor } = chunk.mergers[index++];
+          const from = chunk.bodyNames[absorbed];
+          const into = chunk.bodyNames[survivor];
+          // A sudden change in position at contact is not an orbital extremum.
+          this.clearCarry();
+          this.pairStates = this.pairStates.filter(p => p.a !== absorbed && p.b !== absorbed);
+          this.solarBodies = this.solarBodies.filter(i => i !== absorbed);
+          events.push({
+            type: "merger", timeIndex: startGlobalIndex + sample,
+            bodies: [from, into], severity: "warn", magnitude: 0,
+            message: `${from} merged into ${into}`,
+          });
+        }
         this.pushFrame(chunk, sample, startGlobalIndex + sample);
         this.advancePairTrends(events);
         if (this.window?.totalTimesteps === 3) {

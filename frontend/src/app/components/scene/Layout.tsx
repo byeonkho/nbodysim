@@ -6,6 +6,7 @@ import type { SceneBounds } from "@/app/utils/labelLayout";
 import Scene from "@/app/components/scene/Scene";
 import { E2eSceneProbe } from "@/app/components/scene/E2eSceneProbe";
 import FirstLoadSpinner from "@/app/components/interface/misc/FirstLoadSpinner";
+import { MergerNotice } from "@/app/components/chrome/MergerNotice";
 import { BodySelector } from "@/app/components/chrome/BodySelector";
 import { FrameCompass } from "@/app/components/chrome/FrameCompass";
 import { RightColumn } from "@/app/components/chrome/RightColumn";
@@ -87,6 +88,7 @@ const Layout: React.FC = () => {
             beneath stays grabbable wherever chrome doesn't sit. */}
         <div className="absolute inset-0 z-10 pointer-events-none">
           <FirstLoadSpinner />
+          <MergerNotice mobile={isMobile} />
 
           {isMobile ? (
             <MobileChrome onBounds={setBounds} />

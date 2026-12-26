@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { CollisionReadout } from "@/app/components/chrome/CollisionReadout";
 import { bodyReadout } from "@/app/utils/bodyReadout";
 import {
   selectActiveBodyName,
@@ -334,6 +335,7 @@ export function BodyCard() {
             {frameLabel} view. {guidance}
           </div>
 
+          <CollisionReadout body={activeProps} />
           {stateVectorRefNameUpper && (
             <>
               <SectionLabel>

@@ -130,18 +130,26 @@ public class SimulationSessionService {
             int targetSnapshotsPerChunk,
             Integer maxChunkSamples
     ) {
-        return register(maxChunkSamples, id -> simulationFactory.createSimulation(
+        return createSimulation(celestialBodyNames, frame, integrator, simStartDate, timeStep,
+                keyframesPerKept, targetSnapshotsPerChunk, maxChunkSamples, false);
+    }
+
+    public String createSimulation(List<String> celestialBodyNames, String frame, String integrator,
+                                   AbsoluteDate simStartDate, String timeStep, int keyframesPerKept,
+                                   int targetSnapshotsPerChunk, Integer maxChunkSamples, boolean mergeOnContact) {
+        return register(maxChunkSamples, mergeOnContact, id -> simulationFactory.createSimulation(
                 id, celestialBodyNames, frame, integrator, simStartDate, timeStep, keyframesPerKept,
                 targetSnapshotsPerChunk));
     }
 
     public String createScenario(GravityScenario scenario, String integrator, AbsoluteDate date,
-                                 String timeStep, int thinning, int samples, Integer maxChunkSamples) {
-        return register(maxChunkSamples, id -> simulationFactory.createScenario(
+                                 String timeStep, int thinning, int samples, Integer maxChunkSamples,
+                                 boolean mergeOnContact) {
+        return register(maxChunkSamples, mergeOnContact, id -> simulationFactory.createScenario(
                 id, scenario, integrator, date, timeStep, thinning, samples));
     }
 
-    private String register(Integer maxChunkSamples, Function<String, Simulation> create) {
+    private String register(Integer maxChunkSamples, boolean mergeOnContact, Function<String, Simulation> create) {
         if (!sessionSlots.tryAcquire()) {
             throw new SessionCapacityExceededException(
                     "Server at capacity (" + maxSessions + " concurrent sessions)");
@@ -150,6 +158,7 @@ public class SimulationSessionService {
         try {
             String sessionID = UUID.randomUUID().toString();
             Simulation simulation = create.apply(sessionID);
+            if (mergeOnContact) simulation.enableMergers();
             if (maxChunkSamples != null) simulation.limitChunkSamples(maxChunkSamples);
             sessions.put(sessionID, new SimulationSessionState(
                     simulation, currentTimeMillis.getAsLong()));

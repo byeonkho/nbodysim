@@ -237,16 +237,30 @@ export const requestRunSimulation = createAsyncThunk<
         )
           return;
       }
+      // With one survivor there are no relative motions left to simulate.
+      // Make the last impact the replay boundary, even on a prefetched chunk.
+      const { mergers } = messageData;
+      const last = mergers?.at(-1);
+      const complete =
+        last &&
+        mergers &&
+        getState().simulation.mergerHistory.length + mergers.length ===
+          messageData.bodyCount - 1;
+      const samples = complete ? last.sample + 1 : messageData.timestepCount;
       dispatch(
         appendChunkToBuffer({
+          mergers,
           bodyNames: messageData.bodyNames,
           bodyCount: messageData.bodyCount,
-          timestepCount: messageData.timestepCount,
-          positions: messageData.positions,
-          timestamps: messageData.timestamps,
-          referenceEpochs: messageData.referenceEpochs,
+          timestepCount: samples,
+          positions: messageData.positions.subarray(
+            0,
+            samples * messageData.bodyCount * 6,
+          ),
+          timestamps: messageData.timestamps.subarray(0, samples),
+          referenceEpochs: messageData.referenceEpochs?.subarray(0, samples),
           mu: messageData.mu,
-          deltaERelative: messageData.deltaERelative,
+          deltaERelative: messageData.deltaERelative.subarray(0, samples),
           dp853AvgStepSeconds: messageData.dp853AvgStepSeconds,
           dp853AcceptRate: messageData.dp853AcceptRate,
         }),

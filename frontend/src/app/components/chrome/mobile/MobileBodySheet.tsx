@@ -5,6 +5,7 @@ import { Radar, X } from "lucide-react";
 import { Drawer } from "vaul";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
+import { CollisionReadout } from "@/app/components/chrome/CollisionReadout";
 import { bodyReadout } from "@/app/utils/bodyReadout";
 import type { AppDispatch, RootState } from "@/app/store/Store";
 import {
@@ -239,6 +240,7 @@ export function MobileBodySheet({
             </Drawer.Close>
           </div>
           <div className="min-h-0 overflow-y-auto overscroll-contain">
+            <CollisionReadout body={activeProps} />
             {guidance && <p className="mt-2 text-sm text-dim">{guidance}</p>}
             <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
               {stateVectorRefNameUpper && (

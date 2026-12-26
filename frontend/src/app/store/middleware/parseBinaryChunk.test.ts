@@ -498,3 +498,42 @@ it("preserves irregular UTC timestamps and distinct reference keys inside a leap
     steps.map((s) => s.referenceEpoch),
   );
 });
+
+it("decodes the sparse merger table and rejects truncated or invalid slots", () => {
+  const data = buildChunkBytes(
+    [
+      { name: "A", mu: 3 },
+      { name: "B", mu: 4 },
+    ],
+    [
+      {
+        millis: 1,
+        deltaERelative: 0,
+        bodies: [
+          { pos: [0, 0, 0], vel: [0, 0, 0] },
+          { pos: [1, 0, 0], vel: [0, 0, 0] },
+        ],
+      },
+    ],
+  );
+  const bytes = new Uint8Array(data.length + 26);
+  bytes.set(data);
+  bytes[0] = 5;
+  const view = new DataView(bytes.buffer, data.length);
+  view.setUint16(0, 1, true);
+  view.setUint32(2, 0, true);
+  view.setUint16(6, 1, true);
+  view.setUint16(8, 0, true);
+  view.setFloat64(10, 7, true);
+  view.setFloat64(18, 12, true);
+  expect(parseBinaryChunkToTypedArrays(bytes).mergers).toEqual([
+    { sample: 0, survivor: 1, absorbed: 0, mu: 7, radius: 12 },
+  ]);
+  expect(() => parseBinaryChunkToTypedArrays(bytes.slice(0, -1))).toThrow(
+    RangeError,
+  );
+  view.setUint16(6, 0, true);
+  expect(() => parseBinaryChunkToTypedArrays(bytes)).toThrow(RangeError);
+  view.setUint16(6, 2, true);
+  expect(() => parseBinaryChunkToTypedArrays(bytes)).toThrow(RangeError);
+});

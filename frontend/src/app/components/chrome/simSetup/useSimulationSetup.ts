@@ -44,6 +44,7 @@ function draftFrom(request: LastSimRequest | null) {
   const scenario = gravityScenario(request?.scenarioId);
   return {
     scenario,
+    mergeOnContact: request?.mergeOnContact ?? false,
     selectedBodies: new Set(
       request && !scenario
         ? request.celestialBodyNames
@@ -117,6 +118,7 @@ export function useSimulationSetup(open: boolean, onLaunched: () => void) {
   async function handleSubmit() {
     if (invalidDraft || busy) return;
     const params = {
+      ...(draft.mergeOnContact && { mergeOnContact: true }),
       ...(scenario && { scenarioId: scenario.id }),
       frame,
       integrator,
@@ -174,6 +176,7 @@ export function useSimulationSetup(open: boolean, onLaunched: () => void) {
       Math.min(timeStepSeconds(timeUnit), scenario?.maxStepSeconds ?? Infinity),
     ),
     setScenario,
+    setMergeOnContact: (mergeOnContact: boolean) => setDraft({ ...draft, mergeOnContact }),
     bodyCount,
     busy,
     submitMsg,

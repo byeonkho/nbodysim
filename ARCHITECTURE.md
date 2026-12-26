@@ -174,6 +174,16 @@ The default DP853 runs ship as one precomputed chunk each. Changing the epoch, i
 
 Both paths use the main scene, camera, timeline, map and inspector. Stylized mode scales distances linearly to preserve the shape of each trajectory and enlarges the bodies. Real mode keeps physical proportions. Orbit lines trace up to 4,096 samples from the playback buffer so that multistar encounters retain their actual paths.
 
+### Optional mergers
+
+**Merge on contact** starts a live run for any system. Leave it off to keep the point-mass model and the usual preset clips. The simulation checks physical radii independent of display scale. Smaller integration steps near contact limit how far bodies can move between checks. A close pass can therefore occur between saved frames without passing through the other body.
+
+This is a perfectly inelastic approximation. The more massive body keeps its identity, the center of mass and velocity are mass-weighted, and the new sphere has the sum of the two volumes. The energy drift baseline resets after each impact because the merger changes mechanical energy. Test particles can be absorbed by a massive body but contribute no gravitational mass or impulse. The model omits fragmentation, spin and material effects.
+
+The simulation keeps the initial slot order throughout a run. Absorbed slots stop exerting gravity and mirror their survivor in the snapshots. Transfers with contacts use version 5 of the binary format, which appends a little-endian count (uint16) and a record per merger to the version 4 planes. Each record carries the first post-contact sample in the transfer (uint32), survivor and absorbed slots (two uint16), and the resulting GM and radius (two float64). Ordinary chunks and existing assets retain version 4.
+
+Playback indexes the changes by absolute sample number. Prefetch therefore cannot hide a body before its impact. The camera follows a selected body into its survivor, scrubbing backwards restores earlier bodies, and the final merger becomes the replay boundary when only one body remains.
+
 ## Resolved design decisions (UI redesign)
 
 Decisions made during the Tailwind + Radix + shadcn migration that shape what's on screen now:

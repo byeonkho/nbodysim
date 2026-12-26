@@ -173,11 +173,12 @@ public class SimulationController {
 
         String sessionID;
         try {
+            boolean mergeOnContact = Boolean.TRUE.equals(request.mergeOnContact());
             sessionID = scenario != null
                     ? simulationSessionService.createScenario(scenario, integrator, date, timeStepUnit,
-                            bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk(), maxChunkSamples)
+                            bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk(), maxChunkSamples, mergeOnContact)
                     : simulationSessionService.createSimulation(celestialBodyNames, frame, integrator, date,
-                            timeStepUnit, bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk(), maxChunkSamples);
+                            timeStepUnit, bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk(), maxChunkSamples, mergeOnContact);
         } catch (SessionCapacityExceededException e) {
             logger.warn("Rejecting /initialize: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();

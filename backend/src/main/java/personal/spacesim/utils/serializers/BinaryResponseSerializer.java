@@ -98,6 +98,8 @@ public class BinaryResponseSerializer {
 
     /** Wire format version. Bump on any layout change; the parser branches on it. */
     public static final int FORMAT_VERSION = 4;
+    // V5 adds a sparse contact table after the unchanged V4 planes.
+    public static final int MERGER_FORMAT_VERSION = 5;
 
     public byte[] serialize(ChunkResult chunk, Map<String, Double> muByName) {
         Map<AbsoluteDate, List<CelestialBodySnapshot>> data =
@@ -184,12 +186,13 @@ public class BinaryResponseSerializer {
                 + bodyCount * 3 * 8                     // per-body f64 reference
                 + timestepCount * bodyCount * 3 * 4     // f32 position deltas (planar)
                 + timestepCount * bodyCount * 3 * 4;    // f32 velocity (planar)
+        int contactBytes = chunk.mergers().isEmpty() ? 0 : 2 + 24 * chunk.mergers().size();
         ByteBuffer buf = ByteBuffer
-                .allocate(headerSize + bodySection)
+                .allocate(headerSize + bodySection + contactBytes)
                 .order(ByteOrder.LITTLE_ENDIAN);
 
         // --- header ---
-        buf.put((byte) FORMAT_VERSION);
+        buf.put((byte) (contactBytes == 0 ? FORMAT_VERSION : MERGER_FORMAT_VERSION));
         buf.putShort((short) bodyCount);
         for (int b = 0; b < bodyCount; b++) {
             buf.putShort((short) nameBytes[b].length);
@@ -245,6 +248,16 @@ public class BinaryResponseSerializer {
         putShuffledVelDeltas(buf, vy, timestepCount, bodyCount, planeScratch, shuffleScratch);
         putShuffledVelDeltas(buf, vz, timestepCount, bodyCount, planeScratch, shuffleScratch);
 
+        if (contactBytes > 0) {
+            buf.putShort((short) chunk.mergers().size());
+            for (var merger : chunk.mergers()) {
+                buf.putInt(merger.sample());
+                buf.putShort((short) merger.survivor());
+                buf.putShort((short) merger.absorbed());
+                buf.putDouble(merger.mu());
+                buf.putDouble(merger.radius());
+            }
+        }
         return buf.array();
     }
 

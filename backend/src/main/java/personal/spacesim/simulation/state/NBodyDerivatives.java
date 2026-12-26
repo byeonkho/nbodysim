@@ -28,15 +28,23 @@ import java.util.List;
  * massive subsystem while letting the catalog grow with small bodies at
  * cost {@code M*(M-1) + T*M} per step instead of {@code (M+T)*(M+T-1)}.
  *
- * <p>Gravitational parameters (µ = G·M) are captured at construction; the
- * bodies in the system are assumed not to gain or lose mass during
- * simulation. Consuming µ directly avoids the precision round-trip of
+ * <p>Gravitational parameters (µ = G·M) are captured at construction; only
+ * explicit mergers transfer mass between slots. Consuming µ directly avoids the precision round-trip of
  * dividing Orekit's canonical GM by G and multiplying it back.
  */
 public final class NBodyDerivatives {
 
     /** Gravitational parameter µ_i = G·m_i for each body, indexed by body position. */
     private final double[] mu;
+    private boolean[] retired;
+
+    /** Retire a slot between integration steps. Test particles have no gravitational weight. */
+    public void absorb(int survivor, int absorbed) {
+        if (retired == null) retired = new boolean[mu.length];
+        if (absorbed < massiveCount) mu[survivor] += mu[absorbed];
+        mu[absorbed] = 0;
+        retired[absorbed] = true;
+    }
 
     /**
      * Count of leading massive bodies in the state buffer. Force sums
@@ -121,6 +129,10 @@ public final class NBodyDerivatives {
 
         for (int i = 0; i < n; i++) {
             int baseI = i * GlobalState.COORDS_PER_BODY;
+            if (retired != null && retired[i]) {
+                java.util.Arrays.fill(out, baseI, baseI + 6, 0);
+                continue;
+            }
             double xi = state[baseI];
             double yi = state[baseI + 1];
             double zi = state[baseI + 2];
@@ -136,7 +148,7 @@ public final class NBodyDerivatives {
             // dv_i / dt = sum over massive j != i of mu[j] * (r_j - r_i) / |r_j - r_i|^3
             double ax = 0, ay = 0, az = 0;
             for (int j = 0; j < sumBound; j++) {
-                if (i == j) continue;
+                if (i == j || mu[j] == 0) continue;
                 int baseJ = j * GlobalState.COORDS_PER_BODY;
                 double dx = state[baseJ]     - xi;
                 double dy = state[baseJ + 1] - yi;
@@ -185,6 +197,7 @@ public final class NBodyDerivatives {
         double kineticSum = 0.0;
         double potentialSum = 0.0;
         for (int i = 0; i < massiveCount; i++) {
+            if (mu[i] == 0) continue;
             int baseI = i * GlobalState.COORDS_PER_BODY;
             double xi = state[baseI];
             double yi = state[baseI + 1];
@@ -196,6 +209,7 @@ public final class NBodyDerivatives {
             kineticSum += mu[i] * (vxi * vxi + vyi * vyi + vzi * vzi);
 
             for (int j = i + 1; j < massiveCount; j++) {
+                if (mu[j] == 0) continue;
                 int baseJ = j * GlobalState.COORDS_PER_BODY;
                 double dx = state[baseJ]     - xi;
                 double dy = state[baseJ + 1] - yi;

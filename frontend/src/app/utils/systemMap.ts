@@ -24,16 +24,17 @@ export function mapViewport(width: number, height: number) {
 // The map looks down the scene's vertical axis. World X points right and
 // world Z points down the screen, corresponding to the snapshot's X and Y.
 // Compress the outer distances independently of the 3D camera's zoom/scale.
-export function createMapProjection(buffer: ChunkBuffer) {
+export function createMapProjection(buffer: ChunkBuffer, names = buffer.bodyNames) {
   const pivot = new Vector3();
-  const points = buffer.bodyNames.map(() => new Vector3());
+  const slots = names.map(name => buffer.bodyNames.indexOf(name));
+  const points = names.map(() => new Vector3());
 
   function update(index: number, frame: DisplayFrame) {
     writePivotInto(pivot, buffer, index, frame);
     let extent = 0;
     for (let i = 0; i < points.length; i++) {
       const p = points[i];
-      readBodyPositionInto(p, buffer, index, i);
+      readBodyPositionInto(p, buffer, index, slots[i]);
       p.sub(pivot);
       extent = Math.max(extent, Math.hypot(p.x, p.y));
     }

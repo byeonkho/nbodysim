@@ -143,7 +143,7 @@ class PresetClipAssetGeneratorTest {
                 ? service.createSimulation(preset.bodies(), FRAME_CODE, integrator, date, TIME_UNIT,
                         bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk())
                 : service.createScenario(scenario, integrator, date, TIME_UNIT, bucket.keyframesPerKept(),
-                        bucket.targetSnapshotsPerChunk(), null);
+                        bucket.targetSnapshotsPerChunk(), null, false);
 
         SimulationResponseDTO init = service.returnSimulationResponseDTO(sessionID);
 

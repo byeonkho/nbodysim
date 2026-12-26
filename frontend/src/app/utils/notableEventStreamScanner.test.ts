@@ -248,3 +248,15 @@ it("reports a solar minimum once even when the right peak arrives a chunk later"
   ];
   expect(events.map((e) => e.type)).toEqual(["perihelion", "aphelion"]);
 });
+
+it("announces the merger and stops detecting approaches for the absorbed slot", () => {
+  const scanner = new NotableEventStreamScanner();
+  const events = scanner.consume({
+    ...pairChunk([10, 4, 0, 0], 100),
+    mergers: [{ sample: 2, survivor: 1, absorbed: 0, mu: 2, radius: 3 }],
+  }, 100);
+  expect(events).toEqual([expect.objectContaining({
+    type: "merger", timeIndex: 102, message: "A merged into B"
+  })]);
+  expect(scanner.consume(pairChunk([10, 1, 10, 5], 104), 104)).toEqual([]);
+});
