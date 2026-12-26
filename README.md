@@ -54,6 +54,7 @@ Open the local URL the dev server prints. The frontend defaults to a backend at 
 4. Use the bottom controls to play/pause and adjust speed (negative speeds rewind).
 5. Click any body to track it with the camera. Click the background to release.
 6. The bottom view-toggles: grid, trails, orbits, the scale preset (**Real** ↔ **Stylized**), per-body labels, and the reality-drift overlay.
+7. Open **Map** below the frame compass on desktop. On mobile, look for **Map** in the playback bar or the selected body's details. The map compresses distances to keep the whole system visible as you zoom in. Pick a dot or choose a name to follow another body. **Reset view** restores the starting camera and keeps your place in time.
 
 ## How it works
 

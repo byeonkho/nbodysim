@@ -1,8 +1,12 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { Radar, RotateCcw } from "lucide-react";
+import {
+  selectSystemMapOpen,
+  setSystemMapOpen,
+} from "@/app/store/slices/UISlice";
 import { selectTransportAction } from "../playbackControls";
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch } from "@/app/store/Store";
 import {
@@ -10,6 +14,7 @@ import {
   setSpeedMultiplier,
   setCurrentTimeStepIndex,
   selectSpeedMultiplier,
+  selectIsBodyActive,
   selectTotalTimeSteps,
   selectCurrentTimeStepIndex,
 } from "@/app/store/slices/SimulationSlice";
@@ -77,6 +82,7 @@ export function MobileTransportBar() {
           flow) so it sits beside the controls without shifting them off-center. */}
       <div className="flex shrink-0 items-center justify-center">
         <div className="relative flex items-center gap-3">
+          <MapToggle />
           <button
             aria-label="slow down"
             className="grid h-11 w-11 place-items-center rounded-full border border-white/[0.06] text-dim transition-colors hover:bg-white/[0.04] hover:text-hi"
@@ -115,3 +121,22 @@ export function MobileTransportBar() {
     </div>
   );
 }
+
+// The inspector has its own Map action while it owns keyboard focus.
+const MapToggle = memo(function MapToggle() {
+  const dispatch = useDispatch();
+  const inspecting = useSelector(selectIsBodyActive);
+  const mapOpen = useSelector(selectSystemMapOpen);
+  if (inspecting && !mapOpen) return null;
+  return (
+    <button
+      type="button"
+      className="absolute right-full mr-2 flex size-11 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium text-text aria-expanded:bg-accent/15 aria-expanded:text-accent"
+      aria-label={mapOpen ? "Close system map" : "Open system map"}
+      aria-expanded={mapOpen}
+      onClick={() => dispatch(setSystemMapOpen(!mapOpen))}
+    >
+      <Radar size={19} aria-hidden /> Map
+    </button>
+  );
+});

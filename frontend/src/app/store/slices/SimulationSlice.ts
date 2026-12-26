@@ -143,6 +143,7 @@ export function readStoredDisplayFrame(): FramePreference | null {
 }
 
 interface SimulationState {
+  cameraResetCount: number;
   preferredFrame: FramePreference;
   availableFrames: DisplayFrame | "both";
   sessionExpired: boolean;
@@ -165,6 +166,7 @@ interface SimulationState {
 }
 
 const initialState: SimulationState = {
+  cameraResetCount: 0,
   preferredFrame: "helio",
   availableFrames: "native",
   sessionExpired: false,
@@ -477,6 +479,11 @@ export const simulationSlice = createSlice({
       state.activeBodyState.activeBodyName = action.payload;
       state.activeBodyState.isBodyActive = true;
     },
+    resetCamera: (state) => {
+      state.activeBodyState = { isBodyActive: false, activeBodyName: null };
+      // Also restore the camera after panning without a tracking target.
+      state.cameraResetCount++;
+    },
     setHoveredBody: (state: SimulationState, action: PayloadAction<string>) => {
       state.hoveredBodyName = action.payload;
     },
@@ -742,6 +749,7 @@ export const {
   setSpeedMultiplier,
   setCurrentTimeStepIndex,
   setActiveBody,
+  resetCamera,
   setHoveredBody,
   clearHoveredBody,
   setIsBodyActive,

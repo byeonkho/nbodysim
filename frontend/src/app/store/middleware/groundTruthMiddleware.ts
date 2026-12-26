@@ -2,6 +2,7 @@ import type { Middleware } from "@reduxjs/toolkit";
 import type { AppDispatch, RootState } from "@/app/store/Store";
 import {
   appendChunkToBuffer,
+  resetCamera,
   setActiveBody,
   setIsBodyActive,
   setCurrentTimeStepIndex,
@@ -259,6 +260,7 @@ export const groundTruthMiddleware: Middleware =
     // Active body changed or overlay toggled: rebuild (or clear), then fetch.
     if (
       setActiveBody.match(action) ||
+      resetCamera.match(action) ||
       setIsBodyActive.match(action) ||
       setOverlayEnabled.match(action)
     ) {

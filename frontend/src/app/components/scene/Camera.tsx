@@ -158,6 +158,7 @@ const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
   // Mobile supplies scene bounds and always uses free orbit. Keep the
   // desktop preference intact when the layout changes.
   const desktopPreset = useSelector(selectCameraPreset);
+  const resetCount = useSelector((s: RootState) => s.simulation.cameraResetCount);
   const cameraPreset: CameraPreset = bounds ? "free" : desktopPreset;
   const propsList = useSelector(selectCelestialBodyPropertiesList);
   const { orbitDampingFactor } = useDevSettings();
@@ -282,7 +283,7 @@ const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
       SimConstants.STARS_RADIUS * 0.9,
     );
     controlsRef.current.update();
-  }, [camera, simulationScale, cameraPreset]);
+  }, [camera, simulationScale, cameraPreset, resetCount]);
 
   useEffect(() => {
     if (!isBodyActive || !activeBodyNameUpper || !controlsRef.current) {

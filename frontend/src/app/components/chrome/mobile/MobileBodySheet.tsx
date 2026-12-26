@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { Radar, X } from "lucide-react";
 import { Drawer } from "vaul";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import * as THREE from "three";
@@ -32,6 +32,7 @@ import { selectOverlayEnabled } from "@/app/store/slices/GroundTruthSlice";
 import { SnapshotDifference } from "../SnapshotDifference";
 import { InfoTooltip } from "../InfoTooltip";
 import { RESIDUAL_CONCEPT_COPY } from "@/app/constants/residualTooltipCopy";
+import { setSystemMapOpen } from "@/app/store/slices/UISlice";
 import { MOBILE_DOCK_CLEARANCE } from "@/app/constants/mobileLayout";
 
 const REFRESH_HZ_MS = 200;
@@ -222,6 +223,14 @@ export function MobileBodySheet({
             <Drawer.Title className="text-hi text-lg font-medium">
               {activeName}
             </Drawer.Title>
+            <button
+              type="button"
+              aria-label="Open system map"
+              className="ml-auto mr-2 -my-2 flex min-h-11 items-center gap-1.5 px-2 text-xs font-medium text-accent"
+              onClick={() => dispatch(setSystemMapOpen(true))}
+            >
+              <Radar size={16} aria-hidden /> Map
+            </button>
             <Drawer.Close
               aria-label="Close body details"
               className="text-dim hover:text-hi -my-2 -mr-2 grid size-11 place-items-center"

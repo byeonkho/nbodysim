@@ -9,6 +9,7 @@ import simulationReducer, {
   loadSimulation,
   selectHasActiveSimulation,
   setActiveBody,
+  resetCamera,
   setCurrentTimeStepIndex,
   setIsPaused,
   setSpeedMultiplier,
@@ -57,6 +58,19 @@ function dummyChunkPayload(timestepCount = 5) {
 }
 
 describe("SimulationSlice: initial state", () => {
+  it("resets the camera even after free panning without restarting playback", () => {
+    let s = simulationReducer(init(), loadSimulation(newParams("here")));
+    s = simulationReducer(s, appendChunkToBuffer(dummyChunkPayload()));
+    s = simulationReducer(s, setCurrentTimeStepIndex(2.5));
+    s = simulationReducer(s, setActiveBody("Mars"));
+    const reset = simulationReducer(s, resetCamera());
+    expect(reset.activeBodyState).toEqual({ isBodyActive: false, activeBodyName: null });
+    expect(reset.timeState).toBe(s.timeState);
+    expect(reset.chunkBuffer).toBe(s.chunkBuffer);
+    expect(reset.simulationParameters).toBe(s.simulationParameters);
+    expect(simulationReducer(reset, resetCamera()).cameraResetCount).toBe(2);
+  });
+
   it("starts with null chunkBuffer and hasReceivedFirstChunk=false", () => {
     const state = init();
     expect(state.chunkBuffer).toBeNull();

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { selectHasReceivedFirstChunk, selectIsBodyActive } from "@/app/store/slices/SimulationSlice";
-import { selectEventPickerOpen } from "@/app/store/slices/UISlice";
+import { selectEventPickerOpen, selectSystemMapOpen } from "@/app/store/slices/UISlice";
 import { useTourTarget } from "@/app/components/interface/tour/useTourTarget";
 import {
   MOBILE_TOUR_STEPS,
@@ -45,7 +45,8 @@ export function MobileTourOverlay({ buildSheetOpen }: { buildSheetOpen: boolean 
   // at the same step once the sheet closes and its controls are back.
   const inspecting = useSelector(selectIsBodyActive);
   const picking = useSelector(selectEventPickerOpen);
-  const active = !seen && hasFirstChunk && !finished && !inspecting && !picking;
+  const mapOpen = useSelector(selectSystemMapOpen);
+  const active = !seen && hasFirstChunk && !finished && !inspecting && !picking && !mapOpen;
 
   const step = active ? MOBILE_TOUR_STEPS[stepIndex] : null;
 

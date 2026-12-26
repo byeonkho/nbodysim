@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
 import simulationReducer, {
   appendChunkToBuffer,
+  resetCamera,
   setActiveBody,
   setIsBodyActive,
   setCurrentTimeStepIndex,
@@ -454,6 +455,22 @@ describe("groundTruthMiddleware: playback-driven coverage", () => {
     expect(store.getState().groundTruth.userFetchInFlight).toBe(false);
     await flush();
     expect(store.getState().groundTruth.userFetchInFlight).toBe(false);
+  });
+
+  it("clears the reference line when resetting the camera from the map", async () => {
+    const store = makeStore();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        tracks: [{ name: "Mars", anchors: [{ epochMillis: T0 }, { epochMillis: T0 + 1999 * HOUR_MS }] }],
+      }),
+    });
+    await setupCoveredAt(store, 0);
+    expect(store.getState().groundTruth.trueTrack).not.toBeNull();
+    store.dispatch(resetCamera());
+    expect(store.getState().groundTruth.trueTrack).toBeNull();
+    store.dispatch(setCurrentTimeStepIndex(4500));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("ignores stale failures and stops fetching when the selection goes away", async () => {

@@ -1,0 +1,78 @@
+import { Vector3 } from "three";
+import { describe, expect, it } from "vitest";
+import { appendChunk, createChunkBuffer } from "@/app/store/chunkBuffer";
+import {
+  createMapProjection,
+  MAP_RADIUS,
+  mapLabelY,
+  nearbyBodies,
+} from "./systemMap";
+
+function system() {
+  const buffer = createChunkBuffer(["SUN", "Earth", "Moon", "MARS"], 2);
+  const row = (x: number, y = 0, z = 0) => [x, y, z, 0, 0, 0];
+  appendChunk(
+    buffer,
+    new Float64Array([
+      ...row(0),
+      ...row(1),
+      ...row(1.002),
+      ...row(0, -30, 100),
+      ...row(0),
+      ...row(-1),
+      ...row(-1.002),
+      ...row(0, 30, 100),
+    ]),
+    new Float64Array([0, 1000]),
+    new Float32Array(2),
+    2,
+  );
+  return buffer;
+}
+
+describe("system map", () => {
+  it("fits projected positions, preserves bearings and separates inner orbits", () => {
+    const buffer = system();
+    const { points, update } = createMapProjection(buffer);
+    update(0, "helio");
+    expect(points[0].x).toBe(0);
+    expect(points[1].x).toBeGreaterThan(MAP_RADIUS / 4);
+    expect(points[1].x).toBeLessThan(points[2].x);
+    expect(points[3].y).toBeCloseTo(-MAP_RADIUS);
+    update(1, "native");
+    expect(points[1].x).toBeLessThan(0);
+    expect(points[3].y).toBeCloseTo(MAP_RADIUS);
+    update(0, "helio");
+    expect(points[3].y).toBeCloseTo(-MAP_RADIUS);
+    expect(buffer.positions[6]).toBe(1);
+  });
+
+  it("switches centers without a new buffer and keeps coincident points finite", () => {
+    const { points, update } = createMapProjection(system());
+    update(0, "geo");
+    expect(points[1].x).toBe(0);
+    expect(points[0].x).toBeLessThan(0);
+    expect(points[2].x).toBeGreaterThan(0);
+    update(0.5, "geo");
+    for (const point of points) expect([point.x, point.y]).toEqual([0, 0]);
+    update(1, "helio");
+    expect(points[0].x).toBe(0);
+    expect(points[1].x).toBeLessThan(0);
+  });
+
+  it("leaves the focus marker clear and omits a label if both sides are occupied", () => {
+    const points = [new Vector3(50, 0, 0), new Vector3(55, 22, 0)];
+    const rows = [NaN, NaN];
+    expect(mapLabelY(points, 0, 0, rows)).toBe(-22);
+    rows[1] = -22;
+    expect(mapLabelY(points, 0, 0, rows)).toBeNull();
+  });
+
+  it("offers every nearby body, nearest first, and handles empty space", () => {
+    const { points, update } = createMapProjection(system());
+    update(0, "helio");
+    expect(nearbyBodies(points, points[2].x, 0, 12)).toEqual([2, 1]);
+    expect(nearbyBodies(points, 0, -MAP_RADIUS, 12)).toEqual([3]);
+    expect(nearbyBodies(points, 0, 50, 12)).toEqual([]);
+  });
+});

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "@/app/store/Store";
+import { selectSystemMapOpen, setSystemMapOpen } from "@/app/store/slices/UISlice";
 import {
   cycleSimulationScale,
   cycleDisplayFrame,
@@ -121,21 +122,24 @@ export function MobileControlSheet({
   const canCycle = useSelector(selectCanCycleFrame);
   const [expanded, setExpanded] = useState(false);
   const isBodyActive = useSelector(selectIsBodyActive);
+  const mapOpen = useSelector(selectSystemMapOpen);
+  const inspecting = isBodyActive || mapOpen;
 
   // Mutual exclusivity with the body detail sheet: both surfaces are
   // bottom-docked translucent glass, so stacking them reads as text soup.
   // Selecting a body (planet rail or a tap on the scene) collapses the
   // controls; expanding the controls dismisses the body sheet (below).
   // Guarded set-state-in-render per the repo's set-state-in-effect lint rule.
-  const [prevBodyActive, setPrevBodyActive] = useState(isBodyActive);
-  if (prevBodyActive !== isBodyActive) {
-    setPrevBodyActive(isBodyActive);
-    if (isBodyActive) setExpanded(false);
+  const [wasInspecting, setWasInspecting] = useState(inspecting);
+  if (wasInspecting !== inspecting) {
+    setWasInspecting(inspecting);
+    if (inspecting) setExpanded(false);
   }
 
   const toggleExpanded = () => {
     const next = !expanded;
     if (next && isBodyActive) dispatch(setIsBodyActive(false));
+    if (next && mapOpen) dispatch(setSystemMapOpen(false));
     setExpanded(next);
   };
 

@@ -58,6 +58,12 @@ The 3D scene's R3F components (`Sphere`, `Trail`, `Reticle`, `GhostLabel`, `Came
 
 **Label placement.** [GhostLabel](frontend/src/app/components/scene/GhostLabel.tsx) centers each label 34 CSS pixels above its body's projected center. The bottom edge stays fixed as hover details expand upward. Nearby names can overlap so that passing bodies never make text jump between sides. [LabelLayout](frontend/src/app/components/scene/LabelLayout.tsx) hides labels outside the usable scene or under the focus marker and controls. A resize observer caches text dimensions, so each frame takes one pass over the labels without measuring the DOM.
 
+### System map
+
+The [system map](frontend/src/app/components/chrome/SystemMap.tsx) projects the buffered positions from above. It uses the same display center and fractional playback index as the scene. The map keeps a fixed orientation when the camera rotates. To fit the inner and outer planets together, it maps a projected distance `r` to a fraction `log(1 + 100r / R) / log(101)` of the map radius, where `R` is the farthest projected distance at that instant. Coincident bodies stay at the center when `R` is zero. The rings are visual guides. Neither the rings nor the dot sizes represent physical measurements.
+
+While open, the SVG updates at most ten times per second during playback. It reads the current sample directly, reuses position vectors and skips unchanged samples. Only the eight planets are candidates for automatic labels, keeping work linear in body count and independent of playback history. Picking uses the last drawn positions and offers a choice when several bodies share a target. The name picker also reaches every body by keyboard. Both paths use the existing camera tracking action. Resetting the camera releases tracking without changing the playhead, scale or display frame.
+
 ### Hot-path mutating-output pattern
 
 Anything in the frontend render loop or backend integrator step uses pre-allocated buffers and mutating-output APIs (`scaleDistanceInto`, `subtractInto`, `derivativesInto`, `stepInto`, etc.) to avoid per-frame allocation. Documented in the project's hot-path engineering notes. The Trail.tsx perf bug (closures plus per-frame `Array.find()` summing to ~45 000 closure allocations per frame at trail length 5000) was the motivating incident.

@@ -7,12 +7,14 @@ import type { RootState } from "@/app/store/Store";
 // wiring (e.g. the timeline's "Info" chip). Resets on reload — no persistence.
 
 interface UIState {
+  systemMapOpen: boolean;
   eventPickerOpen: boolean;
   infoPanelCollapsed: boolean;
   eventLogCollapsed: boolean;
 }
 
 const initialState: UIState = {
+  systemMapOpen: false,
   eventPickerOpen: false,
   infoPanelCollapsed: false, // info expanded by default
   eventLogCollapsed: true, // event log collapsed by default
@@ -22,6 +24,9 @@ export const uiSlice = createSlice({
   name: "ui",
   initialState,
   reducers: {
+    setSystemMapOpen: (state, action: PayloadAction<boolean>) => {
+      state.systemMapOpen = action.payload;
+    },
     setEventPickerOpen: (state, action: PayloadAction<boolean>) => {
       state.eventPickerOpen = action.payload;
     },
@@ -34,9 +39,14 @@ export const uiSlice = createSlice({
   },
 });
 
-export const { toggleInfoPanel, toggleEventLog, setEventPickerOpen } =
-  uiSlice.actions;
+export const {
+  toggleInfoPanel,
+  toggleEventLog,
+  setEventPickerOpen,
+  setSystemMapOpen,
+} = uiSlice.actions;
 
+export const selectSystemMapOpen = (state: RootState) => state.ui.systemMapOpen;
 export const selectEventPickerOpen = (state: RootState) =>
   state.ui.eventPickerOpen;
 
