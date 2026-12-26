@@ -1,5 +1,6 @@
 "use client";
 
+import { modelBody } from "@/app/constants/GravityScenarios";
 import * as Popover from "@radix-ui/react-popover";
 import { useDispatch, useSelector } from "react-redux";
 import {
@@ -62,10 +63,11 @@ export function BodySelector() {
   // category, so they must be split out explicitly rather than via BODY_CATEGORY.
   const enabledPlanets = PLANET_KEYS.filter((k) => enabled.has(k));
   const enabledMoons = ALL_MOONS.filter((k) => enabled.has(k));
-  const enabledByMinorCategory: Record<"dwarfPlanet" | "asteroid", BodyKey[]> = {
-    dwarfPlanet: [],
-    asteroid: [],
-  };
+  const enabledByMinorCategory: Record<"dwarfPlanet" | "asteroid", BodyKey[]> =
+    {
+      dwarfPlanet: [],
+      asteroid: [],
+    };
   for (const key of BODY_ORDER) {
     if (!enabled.has(key)) continue;
     const cat = BODY_CATEGORY[key];
@@ -83,6 +85,26 @@ export function BodySelector() {
       className="glass pointer-events-auto absolute top-[74px] left-1/2 flex -translate-x-1/2 items-center gap-0.5 p-1.5"
       style={{ borderRadius: 9999 }}
     >
+      {enabledList.map(({ name }) => {
+        const body = name && modelBody(name);
+        if (!body || !name) return null;
+        return (
+          <button
+            type="button"
+            key={name}
+            className="flex items-center gap-2 rounded-full border border-transparent px-[13px] py-[7px] text-xs text-[#c1c5d5] hover:bg-white/5 aria-pressed:border-accent/30 aria-pressed:bg-accent/15 aria-pressed:text-hi"
+            aria-pressed={isBodyActive && activeKey === name.toUpperCase()}
+            onClick={() => dispatch(setActiveBody(name))}
+          >
+            <span
+              aria-hidden
+              className="size-3 rounded-full"
+              style={{ background: body.color }}
+            />
+            {name}
+          </button>
+        );
+      })}
       {/* Planets render inline. */}
       {enabledPlanets.map((key) => {
         const isActive = isBodyActive && activeKey === key;

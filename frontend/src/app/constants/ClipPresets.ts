@@ -23,7 +23,7 @@ export const DEFAULT_CLIP_ID = "default";
 const DEFAULT_CHUNK_COUNT = 6;
 const FULL_CATALOG_CHUNK_COUNT = 4;
 
-// Single registry of every canonical scenario with a precomputed clip: the
+// Registry of each solar system preset with a precomputed clip: the
 // default selection plus the four catalog quick-selects. The backend
 // generator's preset table mirrors this list and the staleness guard pins
 // the two together.

@@ -25,6 +25,7 @@ import {
   selectShowOrbitPaths,
   selectShowPlanetInfoOverlay,
   selectShowTrails,
+  selectLastSimRequest,
   selectSimulationScale,
   selectSpeedMultiplier,
   selectTotalTimeSteps,
@@ -338,6 +339,7 @@ function ViewToggles() {
   const orbits = useSelector(selectShowOrbitPaths);
   const labels = useSelector(selectShowPlanetInfoOverlay);
   const axes = useSelector(selectShowAxes);
+  const scenario = useSelector(selectLastSimRequest)?.scenarioId;
   const scale = useSelector(selectSimulationScale);
   const cameraPreset = useSelector(selectCameraPreset);
   const drift = useSelector(selectOverlayEnabled);
@@ -400,21 +402,27 @@ function ViewToggles() {
         onClick={() => dispatch(toggleShowGrid())}
         tooltip={GRID_COPY}
       />
-      <ToggleChip
-        icon={VIEW_TOGGLE_ICONS.drift}
-        label="Drift"
-        tourTarget="drift"
-        on={drift}
-        busy={drift && driftBusy}
-        onClick={() => dispatch(setOverlayEnabled(!drift))}
-        tooltip={tourStep === "drift" ? undefined : DRIFT_CHIP_TOOLTIP}
-      />
+      {!scenario && (
+        <ToggleChip
+          icon={VIEW_TOGGLE_ICONS.drift}
+          label="Drift"
+          tourTarget="drift"
+          on={drift}
+          busy={drift && driftBusy}
+          onClick={() => dispatch(setOverlayEnabled(!drift))}
+          tooltip={tourStep === "drift" ? undefined : DRIFT_CHIP_TOOLTIP}
+        />
+      )}
       <ToggleChip
         icon={VIEW_TOGGLE_ICONS.scale}
         label="Scale"
         value={scaleLabel}
         onClick={() => dispatch(cycleSimulationScale())}
-        tooltip={SCALE_COPY}
+        tooltip={
+          scenario
+            ? "Stylized enlarges the bodies for visibility. Real shows their sizes in proportion to the distances between them."
+            : SCALE_COPY
+        }
       />
       <ToggleChip
         icon={VIEW_TOGGLE_ICONS.camera}

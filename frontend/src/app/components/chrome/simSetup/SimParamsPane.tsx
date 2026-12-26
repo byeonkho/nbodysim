@@ -1,3 +1,4 @@
+import { SYSTEM_FRAME } from "@/app/constants/GravityScenarios";
 import { EpochInput } from "@/app/components/chrome/simSetup/EpochInput";
 import { useId } from "react";
 import {
@@ -9,9 +10,7 @@ import {
 import { type FidelityBucket } from "@/app/constants/PlaybackQuality";
 import { PlaybackQualityPicker } from "@/app/components/chrome/PlaybackQualityPicker";
 import { InfoTooltip } from "@/app/components/chrome/InfoTooltip";
-import { formatTimeStep } from "@/app/utils/dateMath";
 import {
-  EPOCH_COPY,
   INTEGRATOR_COPY,
   INTEGRATOR_HELP,
   PLAYBACK_QUALITY_COPY,
@@ -23,6 +22,8 @@ import {
 // evolves. Fully controlled by the modal (draft state lives there).
 export function SimParamsPane({
   epoch,
+  epochHelp,
+  maxStep,
   onEpoch,
   frame,
   onFrame,
@@ -34,6 +35,8 @@ export function SimParamsPane({
   onFidelity,
 }: {
   epoch: string;
+  epochHelp: string;
+  maxStep: string;
   onEpoch: (v: string) => void;
   frame: string;
   onFrame: (v: string) => void;
@@ -50,17 +53,21 @@ export function SimParamsPane({
       className="w-[372px] shrink-0 overflow-y-auto border-r border-white/[0.06]"
       style={{ padding: "22px 24px" }}
     >
-      <MField controlId={`${formId}-epoch`} label="Epoch" tooltip={EPOCH_COPY}>
+      <MField controlId={`${formId}-epoch`} label="Epoch" tooltip={epochHelp}>
         <EpochInput id={`${formId}-epoch`} value={epoch} onChange={onEpoch} />
       </MField>
 
       <MField
         controlId={`${formId}-frame`}
         label="Reference frame"
-        tooltip={REFERENCE_FRAME_COPY}
+        tooltip={
+          frame === SYSTEM_FRAME
+            ? "The center of mass stays at the origin."
+            : REFERENCE_FRAME_COPY
+        }
       >
         <Select id={`${formId}-frame`} value={frame} onChange={onFrame}>
-          {FRAME_LABELS.map((f) => (
+          {(frame === SYSTEM_FRAME ? [frame] : FRAME_LABELS).map((f) => (
             <option key={f} value={f} className="bg-bg">
               {f}
             </option>
@@ -106,7 +113,7 @@ export function SimParamsPane({
         </MField>
         <MField label="Max step" tooltip={TIME_STEP_COPY}>
           <div className="text-hi tabular font-mono text-[14px]">
-            {formatTimeStep(timeUnit)}
+            {maxStep}
           </div>
         </MField>
       </div>
@@ -199,6 +206,7 @@ function Select({
     <div className="relative">
       <select
         id={id}
+        disabled={value === SYSTEM_FRAME}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         data-testid={testId}

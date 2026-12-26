@@ -1,3 +1,4 @@
+import { modelBody } from "@/app/constants/GravityScenarios";
 import { useFrame } from "@react-three/fiber";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
@@ -42,6 +43,19 @@ const halfLambertOverride = (shader: { fragmentShader: string }) => {
   shader.fragmentShader = shader.fragmentShader.replace(
     "float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
     "float dotNL = dot( geometryNormal, directLight.direction ) * 0.5 + 0.5;",
+  );
+};
+
+// Reuse the solar surface detail with the individual star's tint. Multiplying
+// blue directly into the orange Sun texture would make a dim brown star.
+const starSurface = (shader: { fragmentShader: string }) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `#ifdef USE_MAP
+       float brightness = texture2D(map, vMapUv).r;
+       diffuseColor.rgb *= 0.3 + 0.85 * brightness;
+       diffuseColor.rgb += vec3(0.12 * brightness * brightness);
+     #endif`,
   );
 };
 
@@ -112,7 +126,10 @@ const Sphere: React.FC<SphereProps> = ({
   }, [orbitingBodyNameUpper, propsList]);
 
   const texture = useOptionalTexture(bodyTextureLoader, textureUrl);
-  const surfaceColor = !texture && bodyKey ? BODY_COLOR[bodyKey] : "white";
+  const model = modelBody(name);
+  const surfaceColor = model && (model.star || !texture)
+    ? model.color
+    : !texture && bodyKey ? BODY_COLOR[bodyKey] : "white";
   // Three compiles a different shader when a material gains its first map.
   const materialKey = texture ? "textured" : "solid";
 
@@ -273,11 +290,18 @@ const Sphere: React.FC<SphereProps> = ({
         >
           {!irregularGeometry && <sphereGeometry args={[radius, 32, 32]} />}
           {unlit ? (
-            <meshBasicMaterial key={materialKey} map={texture} color={surfaceColor} />
+            <meshBasicMaterial
+              key={materialKey}
+              map={texture}
+              color={surfaceColor}
+              {...(model?.star ? { onBeforeCompile: starSurface } : {})}
+            />
           ) : (
             <meshStandardMaterial
               key={materialKey}
               map={texture} color={surfaceColor}
+              emissive={model?.color ?? "#000000"}
+              emissiveIntensity={model ? 0.36 : 0}
               onBeforeCompile={halfLambertOverride}
             />
           )}

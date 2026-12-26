@@ -163,7 +163,11 @@ const Trail: React.FC<TrailProps> = ({
       return;
     }
 
-    const length = Math.min(MAX_TRAIL_POINTS, getDevSettings().trailLength);
+    // A thousand model samples can span several revolutions and bury
+    // the bodies beneath overlapping lines, especially for the Trojans.
+    const limit = state.simulation.simulationParameters.lastRequest?.scenarioId
+      ? 110 : MAX_TRAIL_POINTS;
+    const length = Math.min(limit, getDevSettings().trailLength);
     // Floor the current index for the tail loop. Trail renders *historical*
     // keyframes — integer indices semantically. Without this floor, every
     // iteration of the loop below would hit the chunkBuffer's Hermite path

@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import personal.spacesim.constants.FidelityBucket;
 import personal.spacesim.dtos.SimulationResponseDTO;
 import personal.spacesim.services.SimulationSessionService;
+import personal.spacesim.simulation.GravityScenario;
 import personal.spacesim.utils.serializers.BinaryResponseSerializer;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -116,25 +117,33 @@ class PresetClipAssetGeneratorTest {
 
     @Test
     void writeBundles() throws Exception {
-        for (Preset preset : PRESETS) {
-            writeBundle(preset);
+        if (!Boolean.getBoolean("presetclip.scenariosOnly")) {
+            for (Preset preset : PRESETS) writeBundle(preset, null);
+        }
+        for (GravityScenario scenario : GravityScenario.values()) {
+            writeBundle(new Preset(scenario.getId(), 1, scenario.getNames()), scenario);
         }
     }
 
-    private void writeBundle(Preset preset) throws Exception {
+    private void writeBundle(Preset preset, GravityScenario scenario) throws Exception {
+        String integrator = scenario == null ? INTEGRATOR : "dp853";
+        FidelityBucket bucket = scenario == null ? BUCKET : FidelityBucket.LOW;
+        int samples = scenario == null ? SAMPLES_PER_CHUNK : bucket.targetSnapshotsPerChunk();
         // Uses the nominal SAMPLES_PER_CHUNK for every chunk; chunk 1 carries one
         // extra initial-frame sample, so this slightly underestimates (absorbed
         // by the 0.8 headroom below). See the samplesPerChunk note in writeBundle.
         long decodedBytes =
-                (long) preset.chunkCount() * SAMPLES_PER_CHUNK * preset.bodies().size() * 6 * 8;
+                (long) preset.chunkCount() * samples * preset.bodies().size() * 6 * 8;
         assertTrue(decodedBytes <= LOW_MEM_BUDGET_BYTES * 8 / 10,
                 preset.id() + " clip would decode to " + decodedBytes
                         + " bytes, above 80% of the lowMem client buffer budget");
 
         AbsoluteDate date = new AbsoluteDate(EPOCH, TimeScalesFactory.getUTC());
-        String sessionID = service.createSimulation(
-                preset.bodies(), FRAME_CODE, INTEGRATOR, date, TIME_UNIT,
-                BUCKET.keyframesPerKept(), BUCKET.targetSnapshotsPerChunk());
+        String sessionID = scenario == null
+                ? service.createSimulation(preset.bodies(), FRAME_CODE, integrator, date, TIME_UNIT,
+                        bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk())
+                : service.createScenario(scenario, integrator, date, TIME_UNIT, bucket.keyframesPerKept(),
+                        bucket.targetSnapshotsPerChunk(), null);
 
         SimulationResponseDTO init = service.returnSimulationResponseDTO(sessionID);
 
@@ -152,10 +161,10 @@ class PresetClipAssetGeneratorTest {
         params.put("formatVersion", BinaryResponseSerializer.FORMAT_VERSION);
         params.put("presetId", preset.id());
         params.put("epoch", EPOCH);
-        params.put("integrator", INTEGRATOR);
-        params.put("frame", FRAME_LABEL);
+        params.put("integrator", integrator);
+        params.put("frame", scenario == null ? FRAME_LABEL : "System barycenter");
         params.put("timeStepUnit", TIME_UNIT);
-        params.put("fidelityBucket", BUCKET.wireName());
+        params.put("fidelityBucket", bucket.wireName());
         params.put("chunkCount", preset.chunkCount());
         // Nominal steady-state per-chunk sample count, pinned by the frontend
         // staleness guard against CLIP_SAMPLES_PER_CHUNK: the client budget guard
@@ -165,9 +174,10 @@ class PresetClipAssetGeneratorTest {
         // frame, so chunk 1 actually carries SAMPLES_PER_CHUNK + 1 samples. The
         // budget estimate above therefore underestimates by one sample's worth
         // (bodyCount * 6 * 8 bytes), comfortably inside the 0.8 headroom factor.
-        params.put("samplesPerChunk", SAMPLES_PER_CHUNK);
+        params.put("samplesPerChunk", samples);
         ArrayNode bodies = params.putArray("bodies");
-        preset.bodies().stream().sorted().forEach(bodies::add);
+        if (scenario == null) preset.bodies().stream().sorted().forEach(bodies::add);
+        else preset.bodies().forEach(bodies::add);
         manifest.set("celestialBodyPropertiesList",
                 mapper.valueToTree(init.celestialBodyPropertiesList()));
 

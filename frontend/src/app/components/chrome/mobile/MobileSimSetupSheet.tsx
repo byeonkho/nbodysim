@@ -11,10 +11,12 @@ import {
   type TimeUnit,
 } from "@/app/constants/SimParams";
 import { PlaybackQualityPicker } from "@/app/components/chrome/PlaybackQualityPicker";
-import { BodyCatalogPane } from "@/app/components/chrome/simSetup/BodyCatalogPane";
-import { formatTimeStep } from "@/app/utils/dateMath";
 import {
-  EPOCH_COPY,
+  SystemPicker,
+  ScenarioBodies,
+} from "@/app/components/chrome/simSetup/SystemPicker";
+import { BodyCatalogPane } from "@/app/components/chrome/simSetup/BodyCatalogPane";
+import {
   REFERENCE_FRAME_COPY,
   INTEGRATOR_COPY,
   INTEGRATOR_HELP,
@@ -103,10 +105,29 @@ export function MobileSimSetupSheet({
 }: MobileSimSetupSheetProps) {
   const formId = useId();
   const {
-    selectedBodies, toggleBody, setMany, setSelection,
-    epoch, setEpoch, frame, setFrame, integrator, setIntegrator,
-    timeUnit, setTimeUnit, fidelityBucket, setFidelityBucket,
-    invalidDraft, busy, submitMsg, handleSubmit,
+    selectedBodies,
+    toggleBody,
+    setMany,
+    setSelection,
+    scenario,
+    setScenario,
+    bodyCount,
+    epoch,
+    setEpoch,
+    epochHelp,
+    maxStep,
+    frame,
+    setFrame,
+    integrator,
+    setIntegrator,
+    timeUnit,
+    setTimeUnit,
+    fidelityBucket,
+    setFidelityBucket,
+    invalidDraft,
+    busy,
+    submitMsg,
+    handleSubmit,
   } = useSimulationSetup(open, () => onOpenChange(false));
 
   // Mount guard: vaul renders server-side and the portal needs document.
@@ -125,6 +146,7 @@ export function MobileSimSetupSheet({
           // Inset all content past the side safe areas (landscape notch /
           // rounded corners); the glass still spans edge to edge behind it.
           style={{
+            backgroundColor: "rgba(20, 22, 30, 0.95)",
             paddingLeft: "env(safe-area-inset-left, 0px)",
             paddingRight: "env(safe-area-inset-right, 0px)",
           }}
@@ -166,29 +188,47 @@ export function MobileSimSetupSheet({
 
           {/* Scrolling body */}
           <div className="flex-1 overflow-y-auto px-5 pt-5">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <span className="eyebrow text-accent">System</span>
+              <SystemPicker scenario={scenario} onSelect={setScenario} />
+            </div>
+            {scenario && (
+              <p className="mb-4 text-sm leading-relaxed text-[#bfc2cf]">
+                {scenario.description}
+              </p>
+            )}
             {/* Epoch */}
             <Field
               controlId={`${formId}-epoch`}
               label="Epoch"
-              help={EPOCH_COPY}
+              help={epochHelp}
             >
-              <EpochInput id={`${formId}-epoch`} value={epoch} onChange={setEpoch} />
+              <EpochInput
+                id={`${formId}-epoch`}
+                value={epoch}
+                onChange={setEpoch}
+              />
             </Field>
 
             {/* Reference frame */}
             <Field
               controlId={`${formId}-frame`}
               label="Reference frame"
-              help={REFERENCE_FRAME_COPY}
+              help={
+                scenario
+                  ? "The center of mass stays at the origin."
+                  : REFERENCE_FRAME_COPY
+              }
             >
               <select
                 id={`${formId}-frame`}
                 value={frame}
+                disabled={!!scenario}
                 onChange={(e) => setFrame(e.target.value)}
                 className={selectClass}
                 style={{ colorScheme: "dark" }}
               >
-                {FRAME_LABELS.map((f) => (
+                {(scenario ? [frame] : FRAME_LABELS).map((f) => (
                   <option key={f} value={f} className="bg-bg">
                     {f}
                   </option>
@@ -244,7 +284,7 @@ export function MobileSimSetupSheet({
                   ))}
                 </select>
                 <span className="shrink-0 font-mono text-sm tabular text-dim">
-                  {formatTimeStep(timeUnit)}
+                  {maxStep}
                 </span>
               </div>
             </Field>
@@ -262,12 +302,16 @@ export function MobileSimSetupSheet({
               <div className="eyebrow mb-2">Bodies</div>
             </div>
             <div className="mb-6 flex min-h-0 flex-col">
-              <BodyCatalogPane
-                selected={selectedBodies}
-                onToggleBody={toggleBody}
-                onSetMany={setMany}
-                onSetSelection={setSelection}
-              />
+              {scenario ? (
+                <ScenarioBodies scenario={scenario} compact />
+              ) : (
+                <BodyCatalogPane
+                  selected={selectedBodies}
+                  onToggleBody={toggleBody}
+                  onSetMany={setMany}
+                  onSetSelection={setSelection}
+                />
+              )}
             </div>
           </div>
 
@@ -281,10 +325,9 @@ export function MobileSimSetupSheet({
           >
             <div className="flex items-center gap-3">
               <span className="min-w-0 flex-1 truncate font-mono text-[12px] tabular text-dim">
-                {integrator.toUpperCase()} · {frame.split(" ")[0]} ·{" "}
-                <span className="text-accent">
-                  {selectedBodies.size} bodies
-                </span>
+                {integrator.toUpperCase()} ·{" "}
+                {!scenario && <>{frame.split(" ")[0]} · </>}
+                <span className="text-accent">{bodyCount} bodies</span>
               </span>
               <button
                 type="button"
@@ -292,18 +335,13 @@ export function MobileSimSetupSheet({
                 disabled={invalidDraft || busy}
                 className="flex h-11 shrink-0 items-center gap-2 rounded-chip px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
-                  background:
-                    invalidDraft
-                      ? "rgba(255,255,255,0.06)"
-                      : "linear-gradient(180deg, #c4c8ff 0%, #9298ee 100%)",
-                  color:
-                    invalidDraft
-                      ? "var(--color-subdim)"
-                      : "#16182a",
-                  boxShadow:
-                    invalidDraft
-                      ? "none"
-                      : "0 0 0 3px rgba(164,168,255,0.18), 0 4px 14px rgba(146,152,238,0.45)",
+                  background: invalidDraft
+                    ? "rgba(255,255,255,0.06)"
+                    : "linear-gradient(180deg, #c4c8ff 0%, #9298ee 100%)",
+                  color: invalidDraft ? "var(--color-subdim)" : "#16182a",
+                  boxShadow: invalidDraft
+                    ? "none"
+                    : "0 0 0 3px rgba(164,168,255,0.18), 0 4px 14px rgba(146,152,238,0.45)",
                 }}
               >
                 <span aria-hidden className="inline-flex">
@@ -324,7 +362,9 @@ export function MobileSimSetupSheet({
                     </svg>
                   )}
                 </span>
-                <span key={busy ? "progress" : "idle"}>{submitMsg ?? "Run simulation"}</span>
+                <span key={busy ? "progress" : "idle"}>
+                  {submitMsg ?? "Run simulation"}
+                </span>
               </button>
             </div>
           </div>

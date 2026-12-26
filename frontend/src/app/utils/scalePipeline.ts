@@ -1,13 +1,16 @@
 // frontend/src/app/utils/scalePipeline.ts
 //
-// Scale pipeline — real metres → world units, per preset. Two presets:
+// Scale pipeline — real metres → world units, per preset.
 //   - "realistic": linear divide. Bodies are dots, ratios are physically
 //     accurate. Truth reference.
 //   - "log":      log1p-compressed radial distance + power-law compressed
 //     body radii. Whole solar system fits in one viewport with every
 //     planet visibly separated and distinguishable.
 //
-// Both presets go through the same `worldDistance` / `worldRadius` calls;
+//   - Model extents scale distances linearly for each gravity scenario
+//     while enlarging the radii for visibility.
+//
+// All presets go through the same `worldDistance` / `worldRadius` calls;
 // the preset arg picks which internal config applies. Realistic is a
 // degenerate case (linear-divide, no compression) of the same plumbing.
 //
@@ -18,7 +21,7 @@
 import { getDevSettings } from "@/app/dev/devSettingsStore";
 import type { Vector3Simple } from "@/app/store/slices/SimulationSlice";
 
-export type ScalePreset = "realistic" | "log";
+export type ScalePreset = "realistic" | "log" | { modelExtentM: number };
 
 // Realistic preset: every metre divided by this. Identical to current
 // `radiusScale = positionScale = 1e8` behavior. Bodies render at
@@ -104,6 +107,9 @@ export function worldDistance(
   if (preset === "realistic") {
     return r_m / REALISTIC_DIVISOR;
   }
+  // Synthetic systems have one compact length scale. Preserve their orbit
+  // shapes with a linear projection and enlarge only the visible radii.
+  if (typeof preset === "object") return (r_m / preset.modelExtentM) * 60;
   // Log preset: A * log10(1 + r / r_ref).
   if (override) {
     return override.A * Math.log10(1 + r_m / override.rRef);
@@ -126,6 +132,9 @@ export function worldRadius(R_m: number, preset: ScalePreset): number {
   const linear = R_m / REALISTIC_DIVISOR;
   if (preset === "realistic") {
     return linear;
+  }
+  if (typeof preset === "object" && R_m > 0) {
+    return Math.max(1.5, 1.15 * Math.sqrt(linear), worldDistance(R_m, preset) * 1.5);
   }
   // R=0 short-circuits to 0 so the degenerate "no body" case doesn't
   // get lifted to the floor (which would surprise consumers that check

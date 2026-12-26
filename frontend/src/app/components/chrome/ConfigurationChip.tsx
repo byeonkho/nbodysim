@@ -1,5 +1,6 @@
 "use client";
 
+import { gravityScenario } from "@/app/constants/GravityScenarios";
 import { useSelector } from "react-redux";
 import {
   selectCelestialBodyPropertiesList,
@@ -22,6 +23,7 @@ export function ConfigurationChip({ onClick }: ConfigurationChipProps) {
   const lastReq = useSelector(selectLastSimRequest);
   const bodies = useSelector(selectCelestialBodyPropertiesList);
 
+  const scenario = gravityScenario(lastReq?.scenarioId);
   const frameDisplay = lastReq?.frame ?? "—";
   const integratorDisplay = (lastReq?.integrator ?? "—").toUpperCase();
   const deltaTDisplay = lastReq
@@ -41,7 +43,7 @@ export function ConfigurationChip({ onClick }: ConfigurationChipProps) {
     >
       <span className="eyebrow hidden self-center 2xl:inline">Config</span>
       <span className="tabular grid grid-cols-[auto_auto_auto] self-center text-left font-mono text-[11px] whitespace-nowrap min-[1700px]:flex">
-        <ChipPair label="Physics frame" value={frameDisplay} />
+        <ChipPair label={scenario ? "System" : "Physics frame"} value={scenario?.title ?? frameDisplay} />
         <Sep />
         <ChipPair label="Integrator" value={integratorDisplay} accent />
         <span className="hidden min-[1700px]:inline">

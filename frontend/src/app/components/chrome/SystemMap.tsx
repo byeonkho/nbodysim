@@ -1,5 +1,6 @@
 "use client";
 
+import { modelBody } from "@/app/constants/GravityScenarios";
 import { useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ChevronDown, RotateCcw, X } from "lucide-react";
 import { useDispatch, useSelector, useStore } from "react-redux";
@@ -34,7 +35,7 @@ function nameOf(name: string) {
 
 function colorOf(name: string) {
   const key = toBodyKey(name);
-  return key ? BODY_COLOR[key] : "#ddd";
+  return key ? BODY_COLOR[key] : modelBody(name)?.color ?? "#ddd";
 }
 
 export function SystemMap() {
@@ -263,7 +264,7 @@ function MapPanel({
           >
             {names.map((name, i) => {
               const key = toBodyKey(name);
-              const planet = key && key !== "SUN" && PLANET_KEYS.includes(key);
+              const planet = key ? key !== "SUN" && PLANET_KEYS.includes(key) : !!modelBody(name);
               const highlighted = i === active || i === hovered;
               return (
                 <g key={name} data-map-label={name}>

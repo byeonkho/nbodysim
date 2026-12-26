@@ -199,6 +199,13 @@ public class Simulation {
             int targetSnapshotsPerChunk,
             int massiveCount
     ) {
+        this(sessionID, celestialBodies, frame, integrator, simStartDate, timeStepUnit,
+                keyframesPerKept, targetSnapshotsPerChunk, massiveCount, Double.POSITIVE_INFINITY);
+    }
+
+    Simulation(String sessionID, List<CelestialBodyWrapper> celestialBodies, Frame frame,
+               Integrator integrator, AbsoluteDate simStartDate, String timeStepUnit,
+               int keyframesPerKept, int targetSnapshotsPerChunk, int massiveCount, double maxStepSeconds) {
         this.sessionID = sessionID;
         this.frame = frame;
         this.celestialBodies = celestialBodies;
@@ -238,7 +245,7 @@ public class Simulation {
         // Pre-compute the time-gap (sim seconds between adjacent emissions)
         // from N and the per-chunk duration. (N-1) gaps span N samples.
         // Only meaningful for the adaptive path; 0.0 otherwise.
-        this.effectiveStepSeconds = configureOrbits(convertTimeStep(timeStepUnit));
+        this.effectiveStepSeconds = configureOrbits(Math.min(maxStepSeconds, convertTimeStep(timeStepUnit)));
         double chunkDurationSeconds = NOMINAL_STEPS * effectiveStepSeconds;
         this.targetGapSeconds = isAdaptiveIntegrator && targetSnapshotsPerChunk > 1
                 ? chunkDurationSeconds / (targetSnapshotsPerChunk - 1)

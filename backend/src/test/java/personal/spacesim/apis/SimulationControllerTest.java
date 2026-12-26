@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.orekit.data.DataContext;
 import org.orekit.data.DirectoryCrawler;
@@ -21,6 +22,7 @@ import personal.spacesim.services.SimulationSessionService;
 import personal.spacesim.services.SessionCapacityExceededException;
 import personal.spacesim.services.GroundTruthProvider;
 import personal.spacesim.apis.controller.SimulationController;
+import personal.spacesim.simulation.GravityScenario;
 import personal.spacesim.simulation.frame.CustomFrameFactory;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -126,6 +128,100 @@ class SimulationControllerTest {
                     byte[] body = result.getResponse().getContentAsByteArray();
                     if (body.length == 0) throw new AssertionError("expected chunk bytes");
                 });
+    }
+
+    @ParameterizedTest
+    @EnumSource(GravityScenario.class)
+    void scenarioRunsThroughTheNormalSimulation(GravityScenario scenario) throws Exception {
+        String request = """
+                {"scenarioId":"%s","celestialBodyNames":["%s"],"date":"2024-06-05T00:00:00.000",
+                 "frame":"icrf","integrator":"dp853","timeStepUnit":"Hours","fidelityBucket":"low"}
+                """.formatted(scenario.getId(), String.join("\",\"", scenario.getNames()));
+        var response = mockMvc.perform(post("/api/simulation/initialize")
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.celestialBodyPropertiesList.length()").value(scenario.getNames().size()))
+                .andExpect(jsonPath("$.simulationMetaData.effectiveStepSeconds").value(scenario.getMaxStepSeconds()))
+                .andReturn().getResponse();
+        String id = JsonPath.read(response.getContentAsString(), "$.simulationMetaData.sessionID");
+        try {
+            var simulation = service.getSimulation(id);
+            var chunk = simulation.run();
+            assertEquals(3000, chunk.snapshots().size());
+            assertTrue(chunk.deltaERelative().values().stream().allMatch(e -> Math.abs(e) < 1e-6));
+            var initial = chunk.snapshots().entrySet().iterator().next();
+            assertEquals(scenario.getNames(), initial.getValue().stream().map(b -> b.name()).toList());
+            double closestA = Double.POSITIVE_INFINITY, closestB = Double.POSITIVE_INFINITY, farthest = 0;
+            double unit = scenario.getLengthAu() * 149_597_870_700.0;
+            for (var sample : chunk.snapshots().values()) {
+                var a = sample.get(0).position();
+                var b = sample.get(1).position();
+                var c = sample.getLast().position();
+                closestA = Math.min(closestA, a.distance(c) / unit);
+                closestB = Math.min(closestB, b.distance(c) / unit);
+                farthest = Math.max(farthest, a.distance(c) / unit);
+                switch (scenario) {
+                    case FIGURE_EIGHT -> {
+                        assertEquals(0, a.add(b).add(c).getNorm() / unit, 1e-8);
+                        assertTrue(c.getNorm() / unit < 1.1);
+                    }
+                    case BINARY -> {
+                        assertEquals(1, a.distance(b) / unit, 0.002);
+                        assertEquals(4, c.getNorm() / unit, 0.3);
+                    }
+                    case TROJANS -> {
+                        var axis = b.subtract(a);
+                        assertTrue(axis.crossProduct(sample.get(2).position().subtract(a)).getZ() > 0);
+                        assertTrue(axis.crossProduct(c.subtract(a)).getZ() < 0);
+                        assertEquals(1, a.distance(c) / unit, 0.1);
+                    }
+                    default -> { }
+                }
+            }
+            if (scenario == GravityScenario.FIGURE_EIGHT) {
+                // One full period in normalized units. Compare each star with its own
+                // starting position at the closest available output time.
+                double period = 6.325914 * Math.sqrt(Math.pow(unit, 3) / 1.32712440018e20);
+                var closest = chunk.snapshots().entrySet().stream()
+                        .min(java.util.Comparator.comparingDouble(entry ->
+                                Math.abs(entry.getKey().durationFrom(initial.getKey()) - period)))
+                        .orElseThrow();
+                assertEquals(period, closest.getKey().durationFrom(initial.getKey()), 6_100);
+                for (int i = 0; i < 3; i++) {
+                    var start = initial.getValue().get(i).position();
+                    assertTrue(start.distance(closest.getValue().get(i).position()) / unit < 0.006);
+                }
+            } else if (scenario == GravityScenario.PYTHAGOREAN) {
+                assertTrue(closestA < 0.2 && closestB < 0.2);
+            } else if (scenario == GravityScenario.HOT_JUPITER) {
+                assertEquals(0.78, closestA, 1e-4);
+                assertEquals(1.22, farthest, 1e-4);
+            }
+        } finally {
+            service.removeSimulation(id);
+        }
+    }
+
+    @Test
+    void rejectsMismatchedScenarioRequestsBeforeReplacingTheSession() throws Exception {
+        String prior = liveSession();
+        try {
+            String valid = """
+                    {"scenarioId":"hot-jupiter","celestialBodyNames":["Star A","Hot Jupiter"],
+                     "date":"2024-06-05","frame":"icrf","integrator":"rk4","timeStepUnit":"Hours",
+                     "previousSessionID":"%s"}
+                    """.formatted(prior);
+            for (String request : List.of(valid.replace("hot-jupiter", "unknown"),
+                    valid.replace("Star A", "Sun"), valid.replace("icrf", "heliocentric"),
+                    valid.replace("\"scenarioId\":\"hot-jupiter\",", ""))) {
+                mockMvc.perform(post("/api/simulation/initialize")
+                                .contentType(MediaType.APPLICATION_JSON).content(request))
+                        .andExpect(status().isBadRequest());
+                assertNotNull(service.getSimulation(prior));
+            }
+        } finally {
+            service.removeSimulation(prior);
+        }
     }
 
     @Test

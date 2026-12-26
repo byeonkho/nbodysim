@@ -6,6 +6,10 @@ import { finishTour, selectTourStep } from "@/app/store/slices/TourSlice";
 import type { AppDispatch } from "@/app/store/Store";
 import { useSimulationSetup } from "./useSimulationSetup";
 import { SimParamsPane } from "@/app/components/chrome/simSetup/SimParamsPane";
+import {
+  SystemPicker,
+  ScenarioBodies,
+} from "@/app/components/chrome/simSetup/SystemPicker";
 import { BodyCatalogPane } from "@/app/components/chrome/simSetup/BodyCatalogPane";
 
 // Centered two-pane Sim Setup modal: simulation params (left) + body catalog
@@ -24,15 +28,34 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
 
   const tourStep = useSelector(selectTourStep);
   const {
-    selectedBodies, toggleBody, setMany, setSelection,
-    epoch, setEpoch, frame, setFrame, integrator, setIntegrator,
-    timeUnit, setTimeUnit, fidelityBucket, setFidelityBucket,
-    invalidDraft, busy, submitMsg, handleSubmit, reset,
+    selectedBodies,
+    toggleBody,
+    setMany,
+    setSelection,
+    scenario,
+    setScenario,
+    bodyCount,
+    epoch,
+    setEpoch,
+    epochHelp,
+    maxStep,
+    frame,
+    setFrame,
+    integrator,
+    setIntegrator,
+    timeUnit,
+    setTimeUnit,
+    fidelityBucket,
+    setFidelityBucket,
+    invalidDraft,
+    busy,
+    submitMsg,
+    handleSubmit,
+    reset,
   } = useSimulationSetup(open, () => {
     if (tourStep === "setup") dispatch(finishTour());
     onOpenChange(false);
   });
-  const enabled = selectedBodies.size;
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -81,9 +104,13 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
                 Configure simulation
               </Dialog.Title>
               <Dialog.Description className="text-dim mt-[5px] max-w-[560px] text-[12.5px] leading-[1.45]">
-                Changes apply on Run. Epoch, frame and integrator define how the
-                system evolves; the body catalog sets what is tracked.
+                Choose the solar system or a gravity scenario. Changes apply
+                when you run the simulation.
               </Dialog.Description>
+            </div>
+            <div className="ml-auto mr-5 flex items-center gap-3">
+              <span className="eyebrow text-accent">System</span>
+              <SystemPicker scenario={scenario} onSelect={setScenario} />
             </div>
             <Dialog.Close asChild>
               <button
@@ -110,6 +137,8 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
           <div className="flex min-h-0 flex-1">
             <SimParamsPane
               epoch={epoch}
+              epochHelp={epochHelp}
+              maxStep={maxStep}
               onEpoch={setEpoch}
               frame={frame}
               onFrame={setFrame}
@@ -120,12 +149,16 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
               fidelityBucket={fidelityBucket}
               onFidelity={setFidelityBucket}
             />
-            <BodyCatalogPane
-              selected={selectedBodies}
-              onToggleBody={toggleBody}
-              onSetMany={setMany}
-              onSetSelection={setSelection}
-            />
+            {scenario ? (
+              <ScenarioBodies scenario={scenario} />
+            ) : (
+              <BodyCatalogPane
+                selected={selectedBodies}
+                onToggleBody={toggleBody}
+                onSetMany={setMany}
+                onSetSelection={setSelection}
+              />
+            )}
           </div>
 
           {/* Footer */}
@@ -146,8 +179,9 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
             </button>
             <div className="flex-1" />
             <div className="text-dim tabular font-mono text-[11.5px]">
-              {integrator.toUpperCase()} · {frame.split(" ")[0]} ·{" "}
-              <span className="text-accent">{enabled} bodies</span>
+              {integrator.toUpperCase()} ·{" "}
+              {scenario?.title ?? frame.split(" ")[0]} ·{" "}
+              <span className="text-accent">{bodyCount} bodies</span>
             </div>
             <button
               type="button"
@@ -160,16 +194,14 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
                 borderRadius: 11,
                 border: "1px solid rgba(196,200,255,0.85)",
                 letterSpacing: "-0.005em",
-                background:
-                  invalidDraft
-                    ? "rgba(255,255,255,0.06)"
-                    : "linear-gradient(180deg, #c4c8ff 0%, #9298ee 100%)",
+                background: invalidDraft
+                  ? "rgba(255,255,255,0.06)"
+                  : "linear-gradient(180deg, #c4c8ff 0%, #9298ee 100%)",
                 color: invalidDraft ? "var(--color-subdim)" : "#16182a",
                 opacity: invalidDraft ? 0.6 : 1,
-                boxShadow:
-                  invalidDraft
-                    ? "none"
-                    : "0 0 0 3px rgba(164,168,255,0.18), 0 6px 20px rgba(146,152,238,0.5), inset 0 1px 0 rgba(255,255,255,0.55)",
+                boxShadow: invalidDraft
+                  ? "none"
+                  : "0 0 0 3px rgba(164,168,255,0.18), 0 6px 20px rgba(146,152,238,0.5), inset 0 1px 0 rgba(255,255,255,0.55)",
               }}
             >
               <span aria-hidden className="inline-flex">
@@ -190,7 +222,9 @@ export function SimSetupModal({ open, onOpenChange }: SimSetupModalProps) {
                   </svg>
                 )}
               </span>
-              <span key={busy ? "progress" : "idle"}>{submitMsg ?? "Run simulation"}</span>
+              <span key={busy ? "progress" : "idle"}>
+                {submitMsg ?? "Run simulation"}
+              </span>
             </button>
           </div>
         </Dialog.Content>

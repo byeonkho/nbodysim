@@ -66,6 +66,7 @@ export interface components {
             previousSessionID?: string;
             /** Format: int32 */
             maxChunkSamples?: number;
+            scenarioId?: string;
         };
         CelestialBodyWrapper: {
             /** Format: double */

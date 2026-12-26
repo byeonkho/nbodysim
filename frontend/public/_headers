@@ -34,6 +34,21 @@
 /clip-full-v3.bin
   Cache-Control: public, max-age=31536000, immutable
 
+/clip-figure-eight-v4-science3.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/clip-binary-suns-v4-science3.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/clip-three-body-v4-science3.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/clip-trojans-v4-science3.bin
+  Cache-Control: public, max-age=31536000, immutable
+
+/clip-hot-jupiter-v4-science3.bin
+  Cache-Control: public, max-age=31536000, immutable
+
 # The skybox starfield is the one texture served by literal path (the body
 # textures are ES-imported, so Next content-hashes them under _next/static/
 # media/ and they are already immutable). It never changes, but the bare

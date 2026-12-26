@@ -1,5 +1,6 @@
 "use client";
 
+import { modelBody } from "@/app/constants/GravityScenarios";
 import { useEffect, useMemo, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch } from "@/app/store/Store";
@@ -38,11 +39,19 @@ export function MobilePlanetRail() {
   const items = useMemo(() => {
     return bodies
       .map((b: CelestialBodyProperties) => {
-        const key = b.name ? toBodyKey(b.name) : null;
-        return key && b.name ? { key, name: b.name } : null;
+        if (!b.name) return null;
+        const key = toBodyKey(b.name);
+        const model = modelBody(b.name);
+        if (!key && !model) return null;
+        return {
+          name: b.name,
+          label: key ? BODY_DISPLAY[key] : b.name,
+          background: key ? bodyGradient(key) : model!.color,
+          order: key ? ORDER_INDEX.get(key)! : 0,
+        };
       })
-      .filter((x): x is { key: BodyKey; name: string } => x !== null)
-      .sort((a, b) => ORDER_INDEX.get(a.key)! - ORDER_INDEX.get(b.key)!);
+      .filter((item) => item !== null)
+      .sort((a, b) => a.order - b.order);
   }, [bodies]);
 
   const rail = useRef<HTMLDivElement>(null);
@@ -90,13 +99,13 @@ export function MobilePlanetRail() {
         className="flex h-full items-center gap-1 overflow-x-auto px-2"
         style={{ justifyContent: "safe center" }}
       >
-        {items.map(({ key, name }) => {
+        {items.map(({ name, label, background }) => {
           const isActive = name.trim().toUpperCase() === activeUpper;
           return (
             <button
-              key={key}
+              key={name}
               type="button"
-              aria-label={BODY_DISPLAY[key]}
+              aria-label={label}
               aria-pressed={isActive}
               onClick={() => onTap(name)}
               className="flex h-11 flex-none items-center gap-2 rounded-xl border border-transparent px-2 text-xs text-text transition-colors aria-pressed:border-accent/40 aria-pressed:bg-accent/15 aria-pressed:text-hi"
@@ -104,9 +113,9 @@ export function MobilePlanetRail() {
               <span
                 aria-hidden
                 className="size-5 rounded-full ring-1 ring-white/15"
-                style={{ background: bodyGradient(key) }}
+                style={{ background }}
               />
-              {BODY_DISPLAY[key]}
+              {label}
             </button>
           );
         })}

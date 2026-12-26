@@ -1,3 +1,4 @@
+import { gravityScenario } from "@/app/constants/GravityScenarios";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { SceneBounds } from "@/app/utils/labelLayout";
@@ -8,6 +9,7 @@ import {
   type CameraPreset,
   selectActiveBodyName,
   selectCameraPreset,
+  selectLastSimRequest,
   selectCelestialBodyPropertiesList,
   selectIsBodyActive,
   selectSimulationScale,
@@ -20,7 +22,7 @@ import { RootState } from "@/app/store/Store";
 import { getDevSettings, useDevSettings } from "@/app/dev/devSettingsStore";
 import { setBodyWorldPositionWithPreset } from "@/app/utils/coordinates";
 import { writePivotInto } from "@/app/utils/framePivot";
-import { worldRadius, worldDistanceFromParent, ScalePreset } from "@/app/utils/scalePipeline";
+import { worldDistance, worldRadius, worldDistanceFromParent, ScalePreset } from "@/app/utils/scalePipeline";
 import SimConstants from "@/app/constants/SimConstants";
 import { autoOrbitSpeed, AUTO_ORBIT_RAMP_MS } from "@/app/utils/autoOrbit";
 
@@ -157,6 +159,7 @@ const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
   const simulationScale: SimulationScale = useSelector(selectSimulationScale);
   // Mobile supplies scene bounds and always uses free orbit. Keep the
   // desktop preference intact when the layout changes.
+  const scenario = gravityScenario(useSelector(selectLastSimRequest)?.scenarioId);
   const desktopPreset = useSelector(selectCameraPreset);
   const resetCount = useSelector((s: RootState) => s.simulation.cameraResetCount);
   const cameraPreset: CameraPreset = bounds ? "free" : desktopPreset;
@@ -272,7 +275,13 @@ const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
   useEffect(() => {
     if (!controlsRef.current) return;
     const D = simulationScale.AXES.SIZE;
-    if (cameraPreset === "top-down") {
+    if (scenario && camera instanceof THREE.PerspectiveCamera) {
+      const radius = worldDistance(scenario.extentAu * SimConstants.AU_M, simulationScale.preset);
+      // Leave room for the selector and transport, including tall phone screens.
+      const field = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const distance = radius / (field * Math.min(0.6, camera.aspect * 0.82));
+      camera.position.set(0, 1, cameraPreset === "top-down" ? 0.05 : 0.62).setLength(distance);
+    } else if (cameraPreset === "top-down") {
       camera.position.set(0, D * 0.5, D * 0.05);
     } else {
       camera.position.set(0, D * 0.15, D * 0.3);
@@ -283,7 +292,7 @@ const Camera = ({ bounds }: { bounds: SceneBounds | null }) => {
       SimConstants.STARS_RADIUS * 0.9,
     );
     controlsRef.current.update();
-  }, [camera, simulationScale, cameraPreset, resetCount]);
+  }, [camera, simulationScale, cameraPreset, resetCount, scenario]);
 
   useEffect(() => {
     if (!isBodyActive || !activeBodyNameUpper || !controlsRef.current) {

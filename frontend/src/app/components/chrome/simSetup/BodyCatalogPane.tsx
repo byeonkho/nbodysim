@@ -135,7 +135,7 @@ export function BodyCatalogPane({
 
         {/* Presets */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="eyebrow mr-0.5">Scenarios</span>
+          <span className="eyebrow mr-0.5">Groups</span>
           {PRESETS.map((p) => {
             const active = matchesPreset(p, selected);
             return (

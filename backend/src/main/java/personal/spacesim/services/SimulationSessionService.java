@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import personal.spacesim.dtos.SimulationResponseDTO;
 import personal.spacesim.dtos.SimulationResponseMetadata;
 import personal.spacesim.simulation.ChunkResult;
+import personal.spacesim.simulation.GravityScenario;
 import personal.spacesim.simulation.Simulation;
 import personal.spacesim.simulation.SimulationFactory;
 import personal.spacesim.simulation.body.CelestialBodyWrapper;
@@ -28,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 @Component
@@ -128,6 +130,18 @@ public class SimulationSessionService {
             int targetSnapshotsPerChunk,
             Integer maxChunkSamples
     ) {
+        return register(maxChunkSamples, id -> simulationFactory.createSimulation(
+                id, celestialBodyNames, frame, integrator, simStartDate, timeStep, keyframesPerKept,
+                targetSnapshotsPerChunk));
+    }
+
+    public String createScenario(GravityScenario scenario, String integrator, AbsoluteDate date,
+                                 String timeStep, int thinning, int samples, Integer maxChunkSamples) {
+        return register(maxChunkSamples, id -> simulationFactory.createScenario(
+                id, scenario, integrator, date, timeStep, thinning, samples));
+    }
+
+    private String register(Integer maxChunkSamples, Function<String, Simulation> create) {
         if (!sessionSlots.tryAcquire()) {
             throw new SessionCapacityExceededException(
                     "Server at capacity (" + maxSessions + " concurrent sessions)");
@@ -135,9 +149,7 @@ public class SimulationSessionService {
         boolean registered = false;
         try {
             String sessionID = UUID.randomUUID().toString();
-            Simulation simulation = simulationFactory.createSimulation(
-                    sessionID, celestialBodyNames, frame, integrator, simStartDate,
-                    timeStep, keyframesPerKept, targetSnapshotsPerChunk);
+            Simulation simulation = create.apply(sessionID);
             if (maxChunkSamples != null) simulation.limitChunkSamples(maxChunkSamples);
             sessions.put(sessionID, new SimulationSessionState(
                     simulation, currentTimeMillis.getAsLong()));

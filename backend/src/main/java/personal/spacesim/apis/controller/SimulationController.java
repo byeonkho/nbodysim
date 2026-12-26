@@ -23,6 +23,7 @@ import personal.spacesim.services.GroundTruthProvider;
 import personal.spacesim.services.SessionCapacityExceededException;
 import personal.spacesim.services.SessionNotFoundException;
 import personal.spacesim.services.SimulationSessionService;
+import personal.spacesim.simulation.GravityScenario;
 import personal.spacesim.simulation.body.BodyCatalog;
 import personal.spacesim.simulation.frame.CustomFrameFactory;
 
@@ -110,9 +111,14 @@ public class SimulationController {
         if (maxChunkSamples != null && !SimulationLimits.validChunkLimit(maxChunkSamples)) {
             return ResponseEntity.badRequest().build();
         }
+        GravityScenario scenario = GravityScenario.find(request.scenarioId());
+        if (request.scenarioId() != null && (scenario == null || !frame.equalsIgnoreCase("icrf")
+                || !scenario.getNames().equals(celestialBodyNames))) {
+            return ResponseEntity.badRequest().build();
+        }
         Set<String> normalizedBodyNames = new HashSet<>(celestialBodyNames.size());
         for (String name : celestialBodyNames) {
-            if (!BodyCatalog.isKnown(name)) {
+            if (scenario == null && !BodyCatalog.isKnown(name)) {
                 logger.warn("Rejecting /initialize with unknown body name: {}", name);
                 return ResponseEntity.badRequest().build();
             }
@@ -167,16 +173,11 @@ public class SimulationController {
 
         String sessionID;
         try {
-            sessionID = simulationSessionService.createSimulation(
-                    celestialBodyNames,
-                    frame,
-                    integrator,
-                    date,
-                    timeStepUnit,
-                    bucket.keyframesPerKept(),
-                    bucket.targetSnapshotsPerChunk(),
-                    maxChunkSamples
-            );
+            sessionID = scenario != null
+                    ? simulationSessionService.createScenario(scenario, integrator, date, timeStepUnit,
+                            bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk(), maxChunkSamples)
+                    : simulationSessionService.createSimulation(celestialBodyNames, frame, integrator, date,
+                            timeStepUnit, bucket.keyframesPerKept(), bucket.targetSnapshotsPerChunk(), maxChunkSamples);
         } catch (SessionCapacityExceededException e) {
             logger.warn("Rejecting /initialize: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();

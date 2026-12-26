@@ -1,3 +1,8 @@
+import {
+  gravityScenario,
+  SYSTEM_FRAME,
+  SCENARIO_INTEGRATOR,
+} from "@/app/constants/GravityScenarios";
 import { CLIP_PRESETS, type ClipPreset } from "@/app/constants/ClipPresets";
 import {
   PRESET_EPOCH,
@@ -12,6 +17,7 @@ import {
 import type { BodyKey } from "@/app/constants/BodyVisuals";
 
 export interface ClipMatchInput {
+  scenarioId?: string;
   bodyKeys: ReadonlySet<BodyKey>;
   epoch: string;
   frame: string;
@@ -38,6 +44,16 @@ export function matchPresetClip(
     Date.parse(input.epoch + "Z") !== Date.parse(PRESET_EPOCH + "Z")
   )
     return null;
+  if (input.scenarioId) {
+    const scenario = gravityScenario(input.scenarioId);
+    return scenario &&
+      input.frame === SYSTEM_FRAME &&
+      input.integrator === SCENARIO_INTEGRATOR &&
+      input.timeStepUnit === PRESET_TIME_UNIT &&
+      input.fidelityBucket === INTEGRATOR_DEFAULT_BUCKETS[SCENARIO_INTEGRATOR]
+      ? scenario.id
+      : null;
+  }
   if (input.frame !== DEFAULT_FRAME) return null;
   if (input.integrator !== PRESET_INTEGRATOR) return null;
   if (input.timeStepUnit !== PRESET_TIME_UNIT) return null;

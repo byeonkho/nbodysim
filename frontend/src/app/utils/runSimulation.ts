@@ -22,6 +22,7 @@ export const PRESET_TIME_UNIT: TimeUnit = "Hours";
 // LABEL (e.g. "Heliocentric"), not the backend code; runSimulation converts it.
 // Matches what SimSetupModal stores in lastSimRequest.
 export interface SimulationRequest {
+  scenarioId?: string;
   celestialBodyNames: string[];
   date: string;
   frame: string;
@@ -50,7 +51,7 @@ export async function runSimulation(
 
   const pending = initializeCelestialBodies(
     dispatch,
-    { ...req, frame: FRAME_CODE[req.frame] ?? req.frame, previousSessionID },
+    { ...req, frame: req.scenarioId ? "icrf" : FRAME_CODE[req.frame] ?? req.frame, previousSessionID },
     { onRetry: opts?.onRetry },
   );
   const epoch = currentLaunchEpoch();

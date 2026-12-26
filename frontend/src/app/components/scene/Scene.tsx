@@ -1,11 +1,13 @@
 "use client";
 
+import { modelBody } from "@/app/constants/GravityScenarios";
 import { WebGLCanvas } from "./WebGLCanvas";
 import { Grid } from "@react-three/drei";
-import { DoubleSide } from "three";
+import { Color, DoubleSide } from "three";
 import Camera from "@/app/components/scene/Camera";
 import Sphere from "@/app/components/scene/Sphere";
 import Trail from "@/app/components/scene/Trail";
+import { ModelOrbitPath } from "./ModelOrbitPath";
 import OrbitPath from "@/app/components/scene/OrbitPath";
 import MoonSystemRing from "@/app/components/scene/MoonSystemRing";
 import AnimationController from "@/app/components/scene/AnimationController";
@@ -157,6 +159,8 @@ const Scene = ({ onGraphicsChange, bounds }: {
       if (!props.name) continue;
       const key = toBodyKey(props.name);
       if (key) m.set(props.name, bodyColorRgb01(key));
+      const model = modelBody(props.name);
+      if (model) m.set(props.name, new Color(model.color).toArray() as [number, number, number]);
     }
     return m;
   }, [celestialBodyPropertiesList]);
@@ -245,6 +249,8 @@ const Scene = ({ onGraphicsChange, bounds }: {
         const name = props.name;
         const radius: number = celestialBodyRadiusMap.get(name) ?? 1;
         const isSun = name.toUpperCase() === "SUN";
+        const model = modelBody(name);
+        const surface = bodyProperties[model?.texture ?? name.toUpperCase()] ?? bodyProperties.FALLBACK;
         const trailColor: [number, number, number] =
           bodyColors.get(name) ?? [1, 1, 1];
 
@@ -253,20 +259,16 @@ const Scene = ({ onGraphicsChange, bounds }: {
             <Sphere
               name={name}
               radius={radius}
-              textureUrl={
-                bodyProperties[name.toUpperCase()]?.texture.src ||
-                bodyProperties["FALLBACK"].texture.src
-              }
-              rotationSpeed={
-                bodyProperties[name.toUpperCase()]?.rotationSpeed ?? 0.1
-              }
-              unlit={isSun}
+              textureUrl={surface.texture.src}
+              rotationSpeed={surface.rotationSpeed}
+              unlit={isSun || model?.star}
             />
             {!isSun && showTrails && (
               <Trail bodyName={name} color={trailColor} />
             )}
-            {!isSun && showOrbitPaths && (
-              <OrbitPath bodyName={name} color={trailColor} />
+            {!isSun && showOrbitPaths && (model
+              ? <ModelOrbitPath bodyName={name} color={trailColor} />
+              : <OrbitPath bodyName={name} color={trailColor} />
             )}
           </React.Fragment>
         );

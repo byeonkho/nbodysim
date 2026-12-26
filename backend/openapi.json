@@ -196,6 +196,9 @@
           "maxChunkSamples" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "scenarioId" : {
+            "type" : "string"
           }
         }
       },

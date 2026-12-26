@@ -12,6 +12,10 @@ import {
 // is unknown, the clip is too large for this client's buffer budget, or the
 // asset is unreachable or corrupt, so the caller can fall back to a live run.
 // "superseded" must never trigger fallback: a newer launch owns the scene.
+import {
+  gravityScenario,
+  SCENARIO_SAMPLES,
+} from "@/app/constants/GravityScenarios";
 import type { AppDispatch } from "@/app/store/Store";
 import { isCurrentLaunch, currentLaunchSignal } from "@/app/store/launchEpoch";
 import {
@@ -40,12 +44,14 @@ export async function runStaticClip(
   // Unknown preset, or a clip too large for this client's buffer budget:
   // report "no clip" so every caller falls back to the live streaming path.
   const preset = CLIP_PRESETS.find((p) => p.id === presetId);
-  if (!preset) return false;
+  const scenario = gravityScenario(presetId);
+  const bodyCount = preset?.keys.length ?? scenario?.bodies.length;
+  if (!bodyCount) return false;
   if (
     !clipFitsClientBudget(
-      preset.keys.length,
-      preset.chunkCount,
-      CLIP_SAMPLES_PER_CHUNK,
+      bodyCount,
+      preset?.chunkCount ?? 1,
+      scenario ? SCENARIO_SAMPLES : CLIP_SAMPLES_PER_CHUNK,
     )
   ) {
     return false;
@@ -75,6 +81,17 @@ export async function runStaticClip(
     let chunks: ParsedPresetClipBundle["chunks"];
     try {
       ({ manifest, chunks } = parsePresetClipBundle(bytes));
+      if (
+        scenario &&
+        (manifest.params.presetId !== scenario.id ||
+          chunks.length !== 1 ||
+          manifest.celestialBodyPropertiesList.length !==
+            scenario.bodies.length ||
+          scenario.bodies.some(
+            (name, i) => manifest.celestialBodyPropertiesList[i].name !== name,
+          ))
+      )
+        return false;
     } catch {
       return isCurrentLaunch(myEpoch) ? false : "superseded";
     }
@@ -94,6 +111,7 @@ export async function runStaticClip(
     // Parity with the live launch path so status readouts have real values.
     dispatch(
       setLastSimRequest({
+        ...(scenario && { scenarioId: scenario.id }),
         celestialBodyNames: manifest.params.bodies,
         date: manifest.params.epoch,
         frame: manifest.params.frame,

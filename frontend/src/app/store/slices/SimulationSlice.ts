@@ -1,3 +1,4 @@
+import { gravityScenario } from "@/app/constants/GravityScenarios";
 import { readPreference, writePreference } from "@/app/utils/preferences";
 import {
   createAction,
@@ -65,6 +66,7 @@ interface SimulationMetadata {
 // strip; also feeds the BUFFER seconds calculation. Distinct from
 // `simulationMetaData` (server session details).
 export interface LastSimRequest {
+  scenarioId?: string;
   celestialBodyNames: string[];
   date: string;
   frame: string;
@@ -163,6 +165,16 @@ interface SimulationState {
   // backend re-serves rather than advancing the cursor.
   chunksAppended: number;
   timeState: TimeState;
+}
+
+function stylizedScale(request: LastSimRequest | null): SimulationScale {
+  const scenario = gravityScenario(request?.scenarioId);
+  if (!scenario) return SimConstants.SCALE.LOG;
+  return {
+    name: "Model",
+    preset: { modelExtentM: scenario.extentAu * SimConstants.AU_M },
+    AXES: { SIZE: 150 },
+  };
 }
 
 const initialState: SimulationState = {
@@ -503,7 +515,14 @@ export const simulationSlice = createSlice({
       state: SimulationState,
       action: PayloadAction<LastSimRequest>,
     ) => {
-      state.simulationParameters.lastRequest = action.payload;
+      const params = state.simulationParameters;
+      if (action.payload.scenarioId || params.lastRequest?.scenarioId) {
+        state.cameraResetCount++;
+        if (params.simulationScale.preset !== "realistic") {
+          params.simulationScale = stylizedScale(action.payload);
+        }
+      }
+      params.lastRequest = action.payload;
     },
     toggleCameraPreset: (state: SimulationState) => {
       const next: CameraPreset =
@@ -537,24 +556,10 @@ export const simulationSlice = createSlice({
       state.activeBodyState.isBodyActive = action.payload;
     },
     cycleSimulationScale: (state) => {
-      if (state.simulationParameters.simulationScale) {
-        const currentScale = state.simulationParameters.simulationScale;
-        const scaleOptions: string[] = Object.keys(SimConstants.SCALE);
-
-        const currentIndex = scaleOptions.findIndex((key) => {
-          const preset =
-            SimConstants.SCALE[key as keyof typeof SimConstants.SCALE];
-          return preset.preset === currentScale.preset;
-        });
-
-        const nextIndex: number = (currentIndex + 1) % scaleOptions.length;
-        const nextKey = scaleOptions[
-          nextIndex
-        ] as keyof typeof SimConstants.SCALE;
-
-        state.simulationParameters.simulationScale =
-          SimConstants.SCALE[nextKey];
-      }
+      const params = state.simulationParameters;
+      params.simulationScale = params.simulationScale.preset === "realistic"
+        ? stylizedScale(params.lastRequest)
+        : SimConstants.SCALE.REALISTIC;
     },
   },
 });

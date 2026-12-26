@@ -18,6 +18,7 @@ import {
   selectShowOrbitPaths,
   selectShowPlanetInfoOverlay,
   selectShowTrails,
+  selectLastSimRequest,
   selectSimulationScale,
 } from "@/app/store/slices/SimulationSlice";
 import {
@@ -146,6 +147,7 @@ export function MobileControlSheet({
   const showOrbits = useSelector(selectShowOrbitPaths);
   const showLabels = useSelector(selectShowPlanetInfoOverlay);
   const showTrails = useSelector(selectShowTrails);
+  const scenario = useSelector(selectLastSimRequest)?.scenarioId;
   const scale = useSelector(selectSimulationScale);
   const drift = useSelector(selectOverlayEnabled);
   // Flips rarely (per ground-truth fetch), so a plain subscription is fine.
@@ -309,13 +311,15 @@ export function MobileControlSheet({
                 on={showLabels}
                 onClick={() => dispatch(toggleShowPlanetInfoOverlay())}
               />
-              <Chip
-                icon={VIEW_TOGGLE_ICONS.drift}
-                label="Drift"
-                on={drift}
-                busy={drift && driftBusy}
-                onClick={() => dispatch(setOverlayEnabled(!drift))}
-              />
+              {!scenario && (
+                <Chip
+                  icon={VIEW_TOGGLE_ICONS.drift}
+                  label="Drift"
+                  on={drift}
+                  busy={drift && driftBusy}
+                  onClick={() => dispatch(setOverlayEnabled(!drift))}
+                />
+              )}
               <Chip
                 icon={VIEW_TOGGLE_ICONS.scale}
                 label="Scale"

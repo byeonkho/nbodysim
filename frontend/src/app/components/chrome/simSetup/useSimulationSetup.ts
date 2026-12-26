@@ -1,3 +1,10 @@
+import {
+  gravityScenario,
+  SYSTEM_FRAME,
+  SCENARIO_INTEGRATOR,
+} from "@/app/constants/GravityScenarios";
+import { formatTimeStep, timeStepSeconds } from "@/app/utils/dateMath";
+import { EPOCH_COPY } from "@/app/constants/glossaryTooltipCopy";
 import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { DEFAULT_SELECTED } from "@/app/constants/BodyCatalog";
@@ -34,9 +41,11 @@ import { isSupportedEpoch } from "./EpochInput";
 
 function draftFrom(request: LastSimRequest | null) {
   const integrator = request?.integrator ?? PRESET_INTEGRATOR;
+  const scenario = gravityScenario(request?.scenarioId);
   return {
+    scenario,
     selectedBodies: new Set(
-      request
+      request && !scenario
         ? request.celestialBodyNames
             .map(toBodyKey)
             .filter((key) => key !== null)
@@ -69,9 +78,29 @@ export function useSimulationSetup(open: boolean, onLaunched: () => void) {
     if (open) setDraft(draftFrom(request));
   }
 
-  const { selectedBodies, epoch, frame, integrator, timeUnit, fidelityBucket } =
-    draft;
-  const invalidDraft = selectedBodies.size === 0 || !isSupportedEpoch(epoch);
+  const {
+    selectedBodies,
+    epoch,
+    frame,
+    integrator,
+    timeUnit,
+    fidelityBucket,
+    scenario,
+  } = draft;
+  const bodyCount = scenario?.bodies.length ?? selectedBodies.size;
+
+  function setScenario(id: string) {
+    const selected = gravityScenario(id);
+    const method = selected ? SCENARIO_INTEGRATOR : PRESET_INTEGRATOR;
+    setDraft({
+      ...draft,
+      scenario: selected,
+      frame: selected ? SYSTEM_FRAME : DEFAULT_FRAME,
+      integrator: method,
+      fidelityBucket: INTEGRATOR_DEFAULT_BUCKETS[method],
+    });
+  }
+  const invalidDraft = bodyCount === 0 || !isSupportedEpoch(epoch);
   const busy = submitMsg !== null;
 
   function setMany(keys: readonly BodyKey[], enable: boolean) {
@@ -88,6 +117,7 @@ export function useSimulationSetup(open: boolean, onLaunched: () => void) {
   async function handleSubmit() {
     if (invalidDraft || busy) return;
     const params = {
+      ...(scenario && { scenarioId: scenario.id }),
       frame,
       integrator,
       timeStepUnit: timeUnit,
@@ -116,10 +146,9 @@ export function useSimulationSetup(open: boolean, onLaunched: () => void) {
         dispatch,
         {
           ...params,
-          celestialBodyNames: Array.from(
-            selectedBodies,
-            (key) => BODY_DISPLAY[key],
-          ),
+          celestialBodyNames:
+            scenario?.bodies ??
+            Array.from(selectedBodies, (key) => BODY_DISPLAY[key]),
           date: epoch,
         },
         {
@@ -137,6 +166,15 @@ export function useSimulationSetup(open: boolean, onLaunched: () => void) {
 
   return {
     ...draft,
+    epochHelp: scenario
+      ? "The date sets the start of the timeline. The starting positions and speeds stay the same."
+      : EPOCH_COPY,
+    maxStep: formatTimeStep(
+      timeUnit,
+      Math.min(timeStepSeconds(timeUnit), scenario?.maxStepSeconds ?? Infinity),
+    ),
+    setScenario,
+    bodyCount,
     busy,
     submitMsg,
     invalidDraft,

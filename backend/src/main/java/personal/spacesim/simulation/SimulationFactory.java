@@ -33,6 +33,13 @@ public class SimulationFactory {
         this.customFrameFactory = customFrameFactory;
     }
 
+    public Simulation createScenario(String sessionID, GravityScenario scenario, String integrator,
+                                     AbsoluteDate date, String timeStep, int thinning, int samples) {
+        return new Simulation(sessionID, scenario.createBodies(), customFrameFactory.createFrame("icrf"),
+                integratorFactory.createIntegrator(integrator), date, timeStep, thinning, samples,
+                scenario.getMassiveCount(), scenario.getMaxStepSeconds());
+    }
+
     /**
      * @param keyframesPerKept        K — emit every Kth external step for
      *                                fixed-step integrators (Euler, RK4).
