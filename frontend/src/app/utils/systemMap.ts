@@ -6,9 +6,20 @@ import {
 import type { DisplayFrame } from "@/app/store/slices/SimulationSlice";
 import { writePivotInto } from "./framePivot";
 
-// SVG coordinates, with room outside the last ring for the focus marker.
 export const MAP_RADIUS = 100;
-export const MAP_SIZE = 232;
+
+// Leave a fixed gutter for an 11px name above a planet or below a moon.
+// Keeping the entire ring inside it avoids shifting labels at the edges.
+export function mapViewport(width: number, height: number) {
+  const diameter = Math.max(1, Math.min(width - 64, height - 48));
+  const scale = diameter / (2 * MAP_RADIUS);
+  const w = width / scale;
+  const h = height / scale;
+  return {
+    viewBox: `-${w / 2} -${h / 2} ${w} ${h}`,
+    scale,
+  };
+}
 
 // The map looks down the scene's vertical axis. World X points right and
 // world Z points down the screen, corresponding to the snapshot's X and Y.
@@ -35,38 +46,6 @@ export function createMapProjection(buffer: ChunkBuffer) {
     }
   }
   return { points, update };
-}
-
-// Leave the crowded inner area to the dots. Only the eight planets are
-// candidates, so even a full catalog needs at most two short passes per planet.
-export function mapLabelY(
-  points: readonly Vector3[],
-  index: number,
-  active: number,
-  labels: readonly number[],
-): number | null {
-  const { x, y } = points[index];
-  if (Math.hypot(x, y) < 28) return null;
-  const offset = index === active ? 22 : 16;
-  const outward = y < 0 ? -offset : offset;
-  for (const cy of [y + outward, y - outward]) {
-    if (Math.abs(cy) > 104) continue;
-    let clear = true;
-    for (let i = 0; i < points.length; i++) {
-      if (i === index) continue;
-      const p = points[i];
-      const d = i === active ? 15 : 7;
-      if (
-        (Math.abs(x - p.x) < 21 + d && Math.abs(cy - p.y) < 6 + d) ||
-        (Math.abs(x - p.x) < 45 && Math.abs(cy - labels[i]) < 12)
-      ) {
-        clear = false;
-        break;
-      }
-    }
-    if (clear) return cy;
-  }
-  return null;
 }
 
 // A planet and its moons can occupy the same pixel. Freeze the choices at

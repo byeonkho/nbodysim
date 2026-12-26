@@ -23,13 +23,9 @@ import {
 import {
   createMapProjection,
   MAP_RADIUS,
-  MAP_SIZE,
-  mapLabelY,
+  mapViewport,
   nearbyBodies,
 } from "@/app/utils/systemMap";
-
-const half = MAP_SIZE / 2;
-const viewBox = `-${half} -${half} ${MAP_SIZE} ${MAP_SIZE}`;
 
 function nameOf(name: string) {
   const key = toBodyKey(name);
@@ -74,6 +70,8 @@ function MapPanel({
         (name) => name.toUpperCase() === activeName?.toUpperCase(),
       )
     : -1;
+  const [hovered, setHovered] = useState(-1);
+  const chart = useRef<SVGSVGElement>(null);
   const markers = useRef<SVGGElement>(null);
   const labels = useRef<SVGGElement>(null);
   const locator = useRef<SVGGElement>(null);
@@ -91,16 +89,30 @@ function MapPanel({
         : "Original frame";
   const choosing = choices.length > 0;
 
+  // Leave space at the edges once per resize. Playback only translates
+  // each name by the exact same amount as its marker, even in a crowd.
+  useLayoutEffect(() => {
+    const svg = chart.current!;
+    const container = svg.parentElement!;
+    const resize = () => {
+      const { viewBox, scale } = mapViewport(
+        container.clientWidth,
+        container.clientHeight,
+      );
+      svg.setAttribute("viewBox", viewBox);
+      svg.style.setProperty("--map-text-scale", String(1 / scale));
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
   // Keep static SVG and keyboard controls out of playback reconciliation.
   // One projection per visible map at 10 Hz, no work while paused between seeks.
   useLayoutEffect(() => {
     const map = createMapProjection(buffer);
     projection.current = map;
-    const labelRows = new Array<number>(buffer.bodyCount);
-    const planets = buffer.bodyNames.map((name) => {
-      const key = toBodyKey(name);
-      return key && key !== "SUN" && PLANET_KEYS.includes(key);
-    });
     let lastIndex = -1;
     const draw = () => {
       if (!markers.current || !labels.current || document.hidden || choosing)
@@ -111,21 +123,11 @@ function MapPanel({
       lastIndex = index;
       map.update(index, frame);
       const nodes = markers.current.children;
-      labelRows.fill(NaN);
       for (let i = 0; i < map.points.length; i++) {
         const { x, y } = map.points[i];
-        nodes[i].setAttribute("transform", `translate(${x} ${y})`);
-        if (!planets[i]) continue;
-        const row = mapLabelY(map.points, i, active, labelRows);
-        const text = labels.current.children[i];
-        text.setAttribute("visibility", row === null ? "hidden" : "visible");
-        if (row !== null) {
-          labelRows[i] = row;
-          text.setAttribute(
-            "transform",
-            `translate(${Math.min(93, Math.max(-93, x))} ${row})`,
-          );
-        }
+        const position = `translate(${x} ${y})`;
+        nodes[i].setAttribute("transform", position);
+        labels.current.children[i].setAttribute("transform", position);
       }
       if (locator.current && active >= 0) {
         const { x, y } = map.points[active];
@@ -170,11 +172,11 @@ function MapPanel({
       aria-label="System map"
       className="system-map relative flex min-h-0 flex-1 flex-col"
     >
-      <div className="relative min-h-0 flex-1" inert={choosing}>
+      <div className="map-chart relative min-h-0 flex-1" inert={choosing}>
         <svg
           role="img"
           aria-label={`${center} map from above. Distances are compressed.`}
-          viewBox={viewBox}
+          ref={chart}
           className="h-full w-full touch-manipulation select-none"
           onClick={pick}
         >
@@ -194,7 +196,7 @@ function MapPanel({
             ))}
           </g>
           <g ref={markers}>
-            {names.map((name) => {
+            {names.map((name, i) => {
               const key = toBodyKey(name);
               const parent = key && MOON_PARENT_OF[key];
               const satellite = parent && included.has(parent);
@@ -210,8 +212,11 @@ function MapPanel({
                   key={name}
                   data-map-body={name}
                   className="group cursor-pointer"
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== "touch") setHovered(i);
+                  }}
+                  onPointerLeave={() => setHovered(-1)}
                 >
-                  <title>{nameOf(name)}</title>
                   <circle r="10" fill="transparent" />
                   <circle r={r * 2.1} fill={colorOf(name)} fillOpacity=".14" />
                   <circle
@@ -234,23 +239,6 @@ function MapPanel({
               );
             })}
           </g>
-          <g
-            ref={labels}
-            className="map-labels pointer-events-none"
-            fill="#ced1df"
-            fontSize="10"
-            textAnchor="middle"
-            dominantBaseline="central"
-            stroke="#0c0f19"
-            strokeWidth="3"
-            paintOrder="stroke"
-          >
-            {names.map((name) => (
-              <text key={name} visibility="hidden">
-                {nameOf(name)}
-              </text>
-            ))}
-          </g>
           {active >= 0 && (
             <g
               ref={locator}
@@ -263,6 +251,36 @@ function MapPanel({
               <path d="M-15 0h5 M10 0h5 M0 -15v5 M0 10v5" strokeWidth="1.5" />
             </g>
           )}
+          <g
+            ref={labels}
+            className="pointer-events-none"
+            fontSize="11"
+            fontWeight="500"
+            textAnchor="middle"
+            stroke="#0c0f19"
+            strokeWidth="0.28em"
+            paintOrder="stroke"
+          >
+            {names.map((name, i) => {
+              const key = toBodyKey(name);
+              const planet = key && key !== "SUN" && PLANET_KEYS.includes(key);
+              const highlighted = i === active || i === hovered;
+              return (
+                <g key={name} data-map-label={name}>
+                  {(planet || highlighted) && (
+                    <text
+                      dominantBaseline="central"
+                      y={planet ? -16 : 16}
+                      style={{ transform: "scale(var(--map-text-scale))" }}
+                      fill={highlighted ? "#fff" : "#d8dbe9"}
+                    >
+                      {nameOf(name)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </g>
         </svg>
         <span className="pointer-events-none absolute top-0 left-0 text-[10px] text-[#afb3c6]">
           {center}

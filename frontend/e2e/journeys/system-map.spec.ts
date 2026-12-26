@@ -1,6 +1,56 @@
 import { expect, type Locator } from "@playwright/test";
 import { journey } from "../lib/kit";
 
+async function expectPlanetLabels(map: Locator) {
+  const labels = map.locator("[data-map-label] text");
+  const planets = [
+    "Earth",
+    "Jupiter",
+    "Mars",
+    "Mercury",
+    "Neptune",
+    "Saturn",
+    "Uranus",
+    "Venus",
+  ];
+  await expect
+    .poll(async () =>
+      labels.evaluateAll((nodes) => {
+        const chart = nodes[0]?.closest("svg")?.getBoundingClientRect();
+        if (!chart) return [];
+
+        return nodes
+          .filter((el) => {
+            const box = el.getBoundingClientRect();
+            const name = el.parentElement!.dataset.mapLabel;
+            const marker = el
+              .closest("svg")!
+              .querySelector(`[data-map-body="${name}"] circle`)!
+              .getBoundingClientRect();
+            // Names stay directly above their own markers, even in a crowd.
+            return (
+              getComputedStyle(el).visibility === "visible" &&
+              box.height >= 9 &&
+              box.width > 0 &&
+              box.left >= chart.left &&
+              box.right <= chart.right &&
+              box.top >= chart.top &&
+              box.bottom <= chart.bottom &&
+              Math.abs(
+                (box.left + box.right) / 2 - marker.x - marker.width / 2,
+              ) < 1 &&
+              Math.abs(
+                (box.top + box.bottom) / 2 - marker.y - marker.height / 2 + 16,
+              ) < 2
+            );
+          })
+          .map((el) => el.textContent)
+          .sort();
+      }),
+    )
+    .toEqual(expect.arrayContaining(planets));
+}
+
 journey("System map follows playback and moves the camera", async (j) => {
   const { page } = j;
   const button = (name: string) =>
@@ -50,9 +100,19 @@ journey("System map follows playback and moves the camera", async (j) => {
     );
   await expect(page.locator('[data-scene-label="SUN"]')).toBeHidden();
   await j.screenshot("following");
+  await expectPlanetLabels(map);
+  const moonLabel = map.locator('[data-map-label="MOON"] text');
+  if (desktop) {
+    await expect(moonLabel).toBeHidden();
+    await marker("MOON").hover();
+    await expect(moonLabel).toBeVisible();
+    await picker.hover();
+    await expect(moonLabel).toBeHidden();
+  }
   const initial = await marker("MARS").getAttribute("transform");
   await seek(0.6);
   await expect(marker("MARS")).not.toHaveAttribute("transform", initial!);
+  await expectPlanetLabels(map);
   await seek(0);
   await expect(marker("MARS")).toHaveAttribute("transform", initial!);
   const hit = async (name: string) => {
@@ -69,6 +129,8 @@ journey("System map follows playback and moves the camera", async (j) => {
   await expect(picker.locator("option:checked")).toHaveText("Moon");
   await expect(page.getByTestId("focus-reticle")).toBeVisible();
   await page.waitForTimeout(300);
+  await expect(moonLabel).toBeVisible();
+  await expectPlanetLabels(map);
   await j.screenshot("moon");
   await picker.selectOption({ label: "Neptune" });
   await expect(button("Neptune")).toHaveAttribute("aria-pressed", "true");
@@ -83,15 +145,18 @@ journey("System map follows playback and moves the camera", async (j) => {
       "translate(0 0)",
     );
     await page.waitForTimeout(300);
+    await expectPlanetLabels(map);
     await j.screenshot("geocentric");
     await page.setViewportSize({ width: 1280, height: 600 });
     await press(button("Expand event log"));
     await expect(button("Reset view")).toBeInViewport();
+    await expectPlanetLabels(map);
     await j.screenshot("short-desktop");
   } else {
     await page.setViewportSize({ width: 568, height: 320 });
     await expect(map).toBeInViewport({ ratio: 0.99 });
     await page.waitForTimeout(300);
+    await expectPlanetLabels(map);
     await j.screenshot("landscape");
   }
   await press(button("Reset view"));
@@ -138,6 +203,7 @@ journey(
     await expect(charon).not.toHaveAttribute("transform", start!);
     await click("Pause");
     await expect(() => j.expectCanvasPainted()).toPass({ timeout: 10000 });
+    await expectPlanetLabels(map);
     await j.screenshot("full-system");
     j.expectNoRequest("POST", /\/api\/simulation\//);
   },

@@ -87,7 +87,7 @@ export function MobileChrome({
             if (event.key === "Escape") dispatch(setSystemMapOpen(false));
           }}
         >
-          <div className="flex shrink-0 items-center justify-between">
+          <div className="map-header flex shrink-0 items-center justify-between">
             <h2 className="text-sm font-medium text-hi">System map</h2>
             <button
               type="button"

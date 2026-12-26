@@ -287,6 +287,19 @@ body {
 }
 
 @media (orientation: landscape) and (max-height: 390px) {
+  .mobile-map {
+    width: min(344px, 59vw);
+    padding-bottom: 0;
+  }
+  .mobile-map .map-header {
+    position: absolute;
+    right: 14px;
+    width: 104px;
+    z-index: 1;
+  }
+  .mobile-map .map-header h2 {
+    font-size: 12px;
+  }
   .mobile-map .system-map {
     flex-direction: row;
   }
@@ -294,20 +307,18 @@ body {
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
+    padding-top: 44px;
     width: 104px;
   }
   .mobile-map .map-actions label {
     flex: none;
   }
-  .mobile-map .system-map svg[role="img"] ~ span {
-    display: none;
-  }
 }
-.system-map {
+.map-chart {
   container-type: size;
 }
-@container (height < 208px) {
-  .map-labels {
+@container (height < 180px) {
+  .map-chart > span {
     display: none;
   }
 }

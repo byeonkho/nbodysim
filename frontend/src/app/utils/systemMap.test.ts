@@ -1,10 +1,9 @@
-import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { appendChunk, createChunkBuffer } from "@/app/store/chunkBuffer";
 import {
   createMapProjection,
   MAP_RADIUS,
-  mapLabelY,
+  mapViewport,
   nearbyBodies,
 } from "./systemMap";
 
@@ -60,13 +59,21 @@ describe("system map", () => {
     expect(points[1].x).toBeLessThan(0);
   });
 
-  it("leaves the focus marker clear and omits a label if both sides are occupied", () => {
-    const points = [new Vector3(50, 0, 0), new Vector3(55, 22, 0)];
-    const rows = [NaN, NaN];
-    expect(mapLabelY(points, 0, 0, rows)).toBe(-22);
-    rows[1] = -22;
-    expect(mapLabelY(points, 0, 0, rows)).toBeNull();
-  });
+  it.each([
+    [220, 224],
+    [203, 111],
+    [354, 260],
+  ])(
+    "reserves fixed label space for every direction at %i by %i",
+    (width, height) => {
+      const { viewBox, scale } = mapViewport(width, height);
+      const [left, top, w, h] = viewBox.split(" ").map(Number);
+      expect(width / w).toBeCloseTo(scale);
+      expect(height / h).toBeCloseTo(scale);
+      expect((-left - MAP_RADIUS) * scale).toBeGreaterThan(31.9);
+      expect((-top - MAP_RADIUS) * scale).toBeGreaterThan(23.9);
+    },
+  );
 
   it("offers every nearby body, nearest first, and handles empty space", () => {
     const { points, update } = createMapProjection(system());

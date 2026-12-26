@@ -39,7 +39,7 @@ export function FrameCompass() {
 
   return (
     <div
-      className={`glass pointer-events-auto relative flex shrink-0 flex-col ${open ? "desktop-map w-[246px] px-3 pb-3" : "w-24"}`}
+      className={`glass pointer-events-auto relative flex shrink-0 flex-col ${open ? "desktop-map w-[280px] px-3 pb-3" : "w-24"}`}
     >
       <span className="absolute top-1.5 right-1.5 z-10">
         <InfoTooltip label="What is the frame?" placement="below">

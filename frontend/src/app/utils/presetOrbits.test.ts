@@ -14,6 +14,7 @@ import {
   writeOsculatingEllipsePoints,
 } from "./osculatingOrbit";
 import { clipUrl, parsePresetClipBundle } from "./presetClipBundle";
+import { createMapProjection, mapViewport } from "./systemMap";
 
 async function loadClip(id: string) {
   const { manifest, chunks } = parsePresetClipBundle(
@@ -131,4 +132,25 @@ it("Charon's readout and ellipse agree with its simulated revolutions", async ()
     (crossings.at(-1)! - crossings[0]) / (crossings.length - 1) / 86400000;
   expect(periodDays).toBeCloseTo(6.38, 2);
   expect(elements.period / 86400).toBeCloseTo(periodDays, 2);
+});
+
+it("leaves space for fixed names across the entire default playback", async () => {
+  const { buffer } = await loadClip("default");
+  const projection = createMapProjection(buffer);
+  for (const [width, height, frame] of [
+    [220, 224, "helio"],
+    [203, 111, "geo"],
+  ] as const) {
+    const { scale } = mapViewport(width, height);
+    for (let t = 0; t < buffer.totalTimesteps; t++) {
+      projection.update(t, frame);
+      for (const p of projection.points) {
+        if (!(
+          Math.abs(p.x * scale) + 31 <= width / 2 &&
+          Math.abs(p.y * scale) + 23 <= height / 2
+        ))
+          throw new Error(`Missing label clearance at ${frame} sample ${t}`);
+      }
+    }
+  }
 });
